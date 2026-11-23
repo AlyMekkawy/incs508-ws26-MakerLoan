@@ -23,7 +23,10 @@ export default function Header() {
           <>
             {/* R02: the signed-in university ID is always visible */}
             <span data-testid="header-university-id">
-              <strong>{user.universityId}</strong> · {ROLE_LABEL[user.role]}
+              <strong>{user.universityId}</strong> ·{' '}
+              {user.idType === 'STAFF_ID' && user.role === 'STUDENT'
+                ? 'Staff (no role assigned yet)'
+                : ROLE_LABEL[user.role]}
             </span>
             <button
               onClick={() => {
