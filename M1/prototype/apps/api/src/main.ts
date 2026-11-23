@@ -7,7 +7,8 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000' });
+  // Any origin by default: auth is a bearer token, not cookies, and the web port may shift if 3000 is busy.
+  app.enableCors({ origin: process.env.WEB_ORIGIN || true });
   const port = Number(process.env.API_PORT ?? 4000);
   await app.listen(port);
   console.log(`API on http://localhost:${port}`);

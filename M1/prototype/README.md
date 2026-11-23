@@ -7,7 +7,7 @@ NestJS API (`apps/api`) + Next.js web (`apps/web`) in one npm workspace.
 ```bash
 cd M1/prototype
 npm install
-npm run dev        # API on http://localhost:4000, web on http://localhost:3000
+npm run dev        # API on http://localhost:4000, web on http://localhost:3000 (or 3001 if 3000 is busy; see the [web] log line)
 ```
 
 Optional: copy `.env.example` to `.env` and fill in values. Never commit `.env`.
