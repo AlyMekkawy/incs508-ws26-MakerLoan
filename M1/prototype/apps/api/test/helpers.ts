@@ -1,0 +1,29 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { stopMemoryServer } from '../src/database/database.module';
+import { DEMO_PASSWORD } from '../src/seed/seed';
+
+/** Boots the full API on a fresh, seeded in-memory MongoDB. */
+export async function createApp(): Promise<INestApplication> {
+  delete process.env.MONGODB_URI;
+  process.env.JWT_SECRET = 'test-secret';
+  const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const app = mod.createNestApplication();
+  await app.init();
+  return app;
+}
+
+export async function closeApp(app: INestApplication) {
+  await app.close();
+  await stopMemoryServer();
+}
+
+/** Logs in a seeded demo user and returns the bearer token. */
+export async function tokenFor(app: INestApplication, universityId: string): Promise<string> {
+  const res = await request(app.getHttpServer())
+    .post('/auth/login')
+    .send({ universityId, password: DEMO_PASSWORD });
+  return res.body.accessToken;
+}
