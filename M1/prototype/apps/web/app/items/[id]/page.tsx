@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, API_URL, getToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Item, SAFETY_NOTICE, StatusBadge } from '@/lib/items';
 
@@ -16,6 +16,22 @@ export default function ItemDetailPage() {
   useEffect(() => {
     if (loading) return;
     api<Item>(`/items/${id}`).then(setItem, (e) => setError(e.message));
+
+    // R09: live updates via Server-Sent Events; if the stream fails, poll every 2 s.
+    const token = getToken();
+    const es = new EventSource(
+      `${API_URL}/items/${id}/stream${token ? `?token=${encodeURIComponent(token)}` : ''}`,
+    );
+    let poll: ReturnType<typeof setInterval> | undefined;
+    es.onmessage = (e) => setItem(JSON.parse(e.data));
+    es.onerror = () => {
+      es.close();
+      poll ??= setInterval(() => api<Item>(`/items/${id}`).then(setItem, () => {}), 2000);
+    };
+    return () => {
+      es.close();
+      clearInterval(poll);
+    };
   }, [id, loading]);
 
   if (error) return <p className="error">{error}</p>;
@@ -28,7 +44,10 @@ export default function ItemDetailPage() {
       </p>
       <h1>{item.name}</h1>
       <p>
-        <StatusBadge status={item.status} />
+        <StatusBadge status={item.status} />{' '}
+        <span className="muted" data-testid="last-updated">
+          Last updated {new Date(item.updatedAt).toLocaleTimeString()}
+        </span>
       </p>
       {item.requiresSafetyBriefing && (
         <p className="notice" role="note" data-testid="safety-notice">

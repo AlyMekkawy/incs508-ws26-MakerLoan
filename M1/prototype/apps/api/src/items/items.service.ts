@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
+import { Subject } from 'rxjs';
 import { Item, ItemDoc } from '../database/schemas';
 import { ItemStatus, Role } from '../database/enums';
 
@@ -30,6 +31,9 @@ export const canSeeGps = (role?: Role) => role === Role.SAFETY_OFFICER || role =
 
 @Injectable()
 export class ItemsService {
+  /** R09: every saved item change, for the live detail-page stream. */
+  readonly changes = new Subject<ItemDoc>();
+
   constructor(@InjectModel(Item.name) private items: Model<Item>) {}
 
   async list(query: ItemQuery, role?: Role) {
@@ -61,7 +65,9 @@ export class ItemsService {
     const doc = await this.findDoc(id);
     doc.set(pickEditable(body));
     try {
-      return this.view(await doc.save(), Role.IT_ADMIN);
+      const saved = await doc.save();
+      this.changes.next(saved);
+      return this.view(saved, Role.IT_ADMIN);
     } catch (e) {
       throw asBadRequest(e);
     }
@@ -82,6 +88,7 @@ export class ItemsService {
       { new: true, timestamps: false },
     );
     if (!doc) throw new ConflictException(`Item is not ${from!.join(' or ')}.`);
+    this.changes.next(doc);
     return doc;
   }
 

@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  MessageEvent,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Sse,
+} from '@nestjs/common';
+import { filter, map, Observable } from 'rxjs';
 import { CurrentUser, Public, Roles } from '../auth/decorators';
 import { AuthUser } from '../auth/auth.service';
 import { Role } from '../database/enums';
@@ -19,6 +30,20 @@ export class ItemsController {
   @Get('categories')
   categories() {
     return this.items.categories();
+  }
+
+  /** R09: pushes the item's new state the moment it changes (check-out, return, edit). */
+  @Public()
+  @Sse(':id/stream')
+  async stream(
+    @Param('id') id: string,
+    @CurrentUser() user?: AuthUser,
+  ): Promise<Observable<MessageEvent>> {
+    await this.items.findDoc(id); // 404 before opening the stream
+    return this.items.changes.pipe(
+      filter((doc) => doc.id === id),
+      map((doc) => ({ data: this.items.view(doc, user?.role) }) as MessageEvent),
+    );
   }
 
   @Public()
