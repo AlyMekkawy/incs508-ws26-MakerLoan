@@ -1,9 +1,18 @@
+import './globals.css';
+import { AuthProvider } from '@/lib/auth';
+import Header from '@/components/Header';
+
 export const metadata = { title: 'MakerLoan' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body style={{ fontFamily: 'system-ui, sans-serif', margin: 0 }}>{children}</body>
+      <body>
+        <AuthProvider>
+          <Header />
+          <main>{children}</main>
+        </AuthProvider>
+      </body>
     </html>
   );
 }
