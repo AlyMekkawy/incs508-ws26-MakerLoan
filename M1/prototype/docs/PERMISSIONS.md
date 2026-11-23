@@ -27,3 +27,11 @@ approve(@CurrentUser() user: AuthUser) { /* user.id, user.universityId (R02), us
 @Get()
 list(@CurrentUser() user?: AuthUser) {}
 ```
+
+## Items
+
+| Endpoint                                                | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| ------------------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `GET /items`, `GET /items/categories`, `GET /items/:id` |   ✔    |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| ↳ `gpsLat` / `gpsLng` fields in those responses         |        |         |           |       ✔        |                 |    ✔     |
+| `POST /items`, `PATCH /items/:id`                       |        |         |     ✔     |                |                 |    ✔     |

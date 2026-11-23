@@ -1,0 +1,110 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { isValidObjectId, Model } from 'mongoose';
+import { Item, ItemDoc } from '../database/schemas';
+import { ItemStatus, Role } from '../database/enums';
+
+export interface ItemQuery {
+  q?: string;
+  category?: string;
+  status?: string;
+}
+
+const EDITABLE = [
+  'name',
+  'category',
+  'requiresSafetyBriefing',
+  'maxBorrowDays',
+  'takeHome',
+  'gpsLat',
+  'gpsLng',
+] as const;
+
+/** Only Safety Officers and IT Admins may see an item's GPS location (permission table). */
+export const canSeeGps = (role?: Role) => role === Role.SAFETY_OFFICER || role === Role.IT_ADMIN;
+
+@Injectable()
+export class ItemsService {
+  constructor(@InjectModel(Item.name) private items: Model<Item>) {}
+
+  async list(query: ItemQuery, role?: Role) {
+    const filter: Record<string, unknown> = {};
+    if (query.q) filter.name = { $regex: escapeRegex(query.q), $options: 'i' };
+    if (query.category) filter.category = query.category;
+    if (query.status) filter.status = assertStatus(query.status);
+    const docs = await this.items.find(filter).sort({ category: 1, name: 1 });
+    return docs.map((d) => this.view(d, role));
+  }
+
+  async get(id: string, role?: Role) {
+    return this.view(await this.findDoc(id), role);
+  }
+
+  async categories(): Promise<string[]> {
+    return (await this.items.distinct('category')).sort();
+  }
+
+  async create(body: Record<string, unknown>) {
+    try {
+      return this.view(await this.items.create(pickEditable(body)), Role.IT_ADMIN);
+    } catch (e) {
+      throw asBadRequest(e);
+    }
+  }
+
+  async update(id: string, body: Record<string, unknown>) {
+    const doc = await this.findDoc(id);
+    doc.set(pickEditable(body));
+    try {
+      return this.view(await doc.save(), Role.IT_ADMIN);
+    } catch (e) {
+      throw asBadRequest(e);
+    }
+  }
+
+  /** The only way any module changes an item's status, so updatedAt stays correct. */
+  async setStatus(itemId: string, status: ItemStatus) {
+    const doc = await this.findDoc(itemId);
+    doc.status = assertStatus(status);
+    doc.updatedAt = new Date(); // bump even if status is unchanged
+    return doc.save();
+  }
+
+  async findDoc(id: string): Promise<ItemDoc> {
+    const doc = isValidObjectId(id) ? await this.items.findById(id) : null;
+    if (!doc) throw new NotFoundException(`Item ${id} not found.`);
+    return doc;
+  }
+
+  view(doc: ItemDoc, role?: Role) {
+    const json = doc.toJSON() as any;
+    if (!canSeeGps(role)) {
+      delete json.gpsLat;
+      delete json.gpsLng;
+    }
+    return json;
+  }
+}
+
+function assertStatus(status: string): ItemStatus {
+  if (!(Object.values(ItemStatus) as string[]).includes(status)) {
+    throw new BadRequestException(`status must be one of ${Object.values(ItemStatus).join(', ')}.`);
+  }
+  return status as ItemStatus;
+}
+
+function pickEditable(body: Record<string, unknown>) {
+  return Object.fromEntries(
+    EDITABLE.filter((k) => body?.[k] !== undefined).map((k) => [k, body[k]]),
+  );
+}
+
+function asBadRequest(e: any) {
+  return e?.name === 'ValidationError' || e?.name === 'CastError'
+    ? new BadRequestException(e.message)
+    : e;
+}
+
+function escapeRegex(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
