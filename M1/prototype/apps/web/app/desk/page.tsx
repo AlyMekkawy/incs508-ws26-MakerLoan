@@ -1,0 +1,161 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import { Item } from '@/lib/items';
+import RequireRole from '@/components/RequireRole';
+
+interface Loan {
+  id: string;
+  itemId: string;
+  itemName?: string;
+  borrowerUniversityId: string;
+  checkedOutAt: string;
+  dueAt: string;
+  status: 'ACTIVE' | 'RETURNED' | 'OVERDUE';
+}
+
+export default function DeskPage() {
+  return (
+    <RequireRole roles={['LOAN_DESK']}>
+      <Desk />
+    </RequireRole>
+  );
+}
+
+function Desk() {
+  const [loans, setLoans] = useState<Loan[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [search, setSearch] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const refresh = useCallback(async () => {
+    const [all, its] = await Promise.all([api<Loan[]>('/loans'), api<Item[]>('/items')]);
+    setLoans(all.filter((l) => l.status !== 'RETURNED'));
+    setItems(its);
+  }, []);
+
+  useEffect(() => {
+    refresh().catch((e) => setMsg({ ok: false, text: e.message }));
+  }, [refresh]);
+
+  async function run(action: () => Promise<string>) {
+    setMsg(null);
+    try {
+      setMsg({ ok: true, text: await action() });
+      await refresh();
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+  }
+
+  function onCheckout(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    run(async () => {
+      const loan = await api<Loan>('/loans/checkout', {
+        method: 'POST',
+        json: { borrowerUniversityId: f.borrowerUniversityId, itemId: f.itemId },
+      });
+      form.reset();
+      return `Checked out ${loan.itemName} to ${loan.borrowerUniversityId}, due ${fmt(loan.dueAt)}.`;
+    });
+  }
+
+  function onReturn(loan: Loan) {
+    run(async () => {
+      await api(`/loans/${loan.id}/return`, { method: 'POST' });
+      return `Returned ${loan.itemName} from ${loan.borrowerUniversityId}.`;
+    });
+  }
+
+  const now = Date.now();
+  const s = search.trim().toLowerCase();
+  const shown = loans.filter(
+    (l) =>
+      !s ||
+      l.borrowerUniversityId.toLowerCase().includes(s) ||
+      (l.itemName ?? '').toLowerCase().includes(s),
+  );
+  const checkoutable = items.filter((i) => i.status !== 'BORROWED');
+
+  return (
+    <>
+      <h1>Loan Desk</h1>
+      {msg && (
+        <p className={msg.ok ? '' : 'error'} role="alert">
+          {msg.text}
+        </p>
+      )}
+
+      <h2>Check out</h2>
+      <form className="stack" onSubmit={onCheckout}>
+        <label>
+          Borrower university ID
+          <input name="borrowerUniversityId" required />
+        </label>
+        <label>
+          Item
+          <select name="itemId" required defaultValue="">
+            <option value="" disabled>
+              Choose an item
+            </option>
+            {checkoutable.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name} {i.status === 'RESERVED' ? '(reserved — approved borrower only)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button>Check out</button>
+      </form>
+
+      <h2>Active loans</h2>
+      <input
+        aria-label="Search loans by borrower ID or item name"
+        placeholder="Search by borrower ID or item name"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        style={{ marginBottom: 8 }}
+      />
+      {shown.length === 0 ? (
+        <p className="muted">No active loans.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Borrower</th>
+              <th>Checked out</th>
+              <th>Due</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((l) => {
+              const overdue = l.status === 'OVERDUE' || Date.parse(l.dueAt) < now;
+              return (
+                <tr key={l.id} className={overdue ? 'overdue' : ''}>
+                  <td>{l.itemName}</td>
+                  <td>{l.borrowerUniversityId}</td>
+                  <td>{fmt(l.checkedOutAt)}</td>
+                  <td>
+                    {fmt(l.dueAt)} {overdue && <strong className="error">Overdue</strong>}
+                  </td>
+                  <td>
+                    {/* Return is per loan row: the desk finds the loan, then records it */}
+                    <button onClick={() => onReturn(l)}>Record return</button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+const fmt = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
