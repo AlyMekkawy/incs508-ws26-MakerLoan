@@ -108,3 +108,11 @@ tr.overdue {
   color: var(--muted);
   font-size: 14px;
 }
+.btn {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+}
