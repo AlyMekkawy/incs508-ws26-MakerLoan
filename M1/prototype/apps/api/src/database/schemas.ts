@@ -20,7 +20,13 @@ export type UserDoc = HydratedDocument<User>;
 export class Item {
   @Prop({ required: true }) name: string;
   @Prop({ required: true, index: true }) category: string;
-  @Prop({ required: true, enum: ItemStatus, default: ItemStatus.AVAILABLE, index: true, type: String })
+  @Prop({
+    required: true,
+    enum: ItemStatus,
+    default: ItemStatus.AVAILABLE,
+    index: true,
+    type: String,
+  })
   status: ItemStatus;
   @Prop({ default: false }) requiresSafetyBriefing: boolean;
   @Prop({ required: true, min: 1 }) maxBorrowDays: number;
@@ -40,7 +46,13 @@ export class BorrowRequest {
   @Prop({ required: true }) universityId: string;
   @Prop({ required: true }) startDate: Date;
   @Prop({ required: true }) endDate: Date;
-  @Prop({ required: true, enum: RequestStatus, default: RequestStatus.PENDING, index: true, type: String })
+  @Prop({
+    required: true,
+    enum: RequestStatus,
+    default: RequestStatus.PENDING,
+    index: true,
+    type: String,
+  })
   status: RequestStatus;
   @Prop({ type: Types.ObjectId, ref: 'User' }) decidedById?: Types.ObjectId;
   @Prop() decisionReason?: string;

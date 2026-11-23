@@ -9,8 +9,18 @@ export const DEMO_USERS = [
   { universityId: 'S1001', idType: IdType.STUDENT_ID, name: 'Sara Student', role: Role.STUDENT },
   { universityId: 'S1002', idType: IdType.STUDENT_ID, name: 'Omar Overdue', role: Role.STUDENT },
   { universityId: 'T2001', idType: IdType.STAFF_ID, name: 'Laila LoanDesk', role: Role.LOAN_DESK },
-  { universityId: 'T2002', idType: IdType.STAFF_ID, name: 'Samir Safety', role: Role.SAFETY_OFFICER },
-  { universityId: 'T2003', idType: IdType.STAFF_ID, name: 'Fatma Finance', role: Role.FINANCE_OFFICER },
+  {
+    universityId: 'T2002',
+    idType: IdType.STAFF_ID,
+    name: 'Samir Safety',
+    role: Role.SAFETY_OFFICER,
+  },
+  {
+    universityId: 'T2003',
+    idType: IdType.STAFF_ID,
+    name: 'Fatma Finance',
+    role: Role.FINANCE_OFFICER,
+  },
   { universityId: 'T2004', idType: IdType.STAFF_ID, name: 'Adel Admin', role: Role.IT_ADMIN },
   { universityId: 'T2005', idType: IdType.STAFF_ID, name: 'Tarek Staff', role: Role.STUDENT },
 ];

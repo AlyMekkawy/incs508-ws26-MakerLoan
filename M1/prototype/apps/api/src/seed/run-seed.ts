@@ -6,7 +6,9 @@ config({ path: resolve(__dirname, '../../../../.env') });
 
 const uri = process.env.MONGODB_URI;
 if (!uri || uri.startsWith('<')) {
-  console.log('MONGODB_URI is not set: the API seeds its in-memory database on every start. Nothing to do.');
+  console.log(
+    'MONGODB_URI is not set: the API seeds its in-memory database on every start. Nothing to do.',
+  );
   process.exit(0);
 }
 seed(uri)
