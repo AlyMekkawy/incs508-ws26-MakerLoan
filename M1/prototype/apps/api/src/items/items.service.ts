@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import { Item, ItemDoc } from '../database/schemas';
@@ -62,12 +67,22 @@ export class ItemsService {
     }
   }
 
-  /** The only way any module changes an item's status, so updatedAt stays correct. */
-  async setStatus(itemId: string, status: ItemStatus) {
-    const doc = await this.findDoc(itemId);
-    doc.status = assertStatus(status);
-    doc.updatedAt = new Date(); // bump even if status is unchanged
-    return doc.save();
+  /**
+   * The only way any module changes an item's status, so updatedAt stays correct.
+   * Pass `from` to change it atomically only if the current status is one of those (else 409).
+   */
+  async setStatus(itemId: string, status: ItemStatus, from?: ItemStatus[]) {
+    await this.findDoc(itemId); // 404 for unknown ids
+    const filter: Record<string, unknown> = { _id: itemId };
+    if (from) filter.status = { $in: from };
+    // updatedAt set explicitly so it bumps even if status is unchanged
+    const doc = await this.items.findOneAndUpdate(
+      filter,
+      { status: assertStatus(status), updatedAt: new Date() },
+      { new: true, timestamps: false },
+    );
+    if (!doc) throw new ConflictException(`Item is not ${from!.join(' or ')}.`);
+    return doc;
   }
 
   async findDoc(id: string): Promise<ItemDoc> {

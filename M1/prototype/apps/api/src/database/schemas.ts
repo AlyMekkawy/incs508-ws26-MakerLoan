@@ -1,8 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { IdType, ItemStatus, LoanStatus, Reminder, RequestStatus, Role } from './enums';
 
-const ref = (name: string) => ({ type: Types.ObjectId, ref: name, required: true });
+const ref = (name: string) => ({ type: MongooseSchema.Types.ObjectId, ref: name, required: true });
 
 @Schema({ timestamps: true })
 export class User {
@@ -54,7 +54,7 @@ export class BorrowRequest {
     type: String,
   })
   status: RequestStatus;
-  @Prop({ type: Types.ObjectId, ref: 'User' }) decidedById?: Types.ObjectId;
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' }) decidedById?: Types.ObjectId;
   @Prop() decisionReason?: string;
   createdAt: Date;
 }
@@ -66,7 +66,7 @@ export class Loan {
   @Prop({ ...ref('Item'), index: true }) itemId: Types.ObjectId;
   @Prop({ ...ref('User'), index: true }) borrowerId: Types.ObjectId;
   @Prop({ required: true, index: true }) borrowerUniversityId: string;
-  @Prop({ type: Types.ObjectId, ref: 'BorrowRequest' }) requestId?: Types.ObjectId;
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'BorrowRequest' }) requestId?: Types.ObjectId;
   @Prop({ required: true }) checkedOutAt: Date;
   @Prop({ required: true, index: true }) dueAt: Date;
   @Prop() returnedAt?: Date;

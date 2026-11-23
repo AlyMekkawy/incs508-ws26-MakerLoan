@@ -35,3 +35,9 @@ list(@CurrentUser() user?: AuthUser) {}
 | `GET /items`, `GET /items/categories`, `GET /items/:id` |   ✔    |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
 | ↳ `gpsLat` / `gpsLng` fields in those responses         |        |         |           |       ✔        |                 |    ✔     |
 | `POST /items`, `PATCH /items/:id`                       |        |         |     ✔     |                |                 |    ✔     |
+
+## Loans
+
+| Endpoint                                                                                     | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| -------------------------------------------------------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `POST /loans/checkout`, `POST /loans/:id/return`, `GET /loans?status=&borrowerUniversityId=` |        |         |     ✔     |                |                 |    ✔     |
