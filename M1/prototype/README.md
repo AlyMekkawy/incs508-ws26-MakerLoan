@@ -14,13 +14,13 @@ Optional: copy `.env.example` to `.env` and fill in values. Never commit `.env`.
 
 ## Scripts
 
-| Script | What it does |
-| --- | --- |
-| `npm run dev` | API + web in watch mode |
-| `npm run build` | Build both apps |
-| `npm run lint` | ESLint + Prettier check |
-| `npm test` | API unit + e2e tests |
-| `npm run seed` | Reset and seed the database |
+| Script          | What it does                |
+| --------------- | --------------------------- |
+| `npm run dev`   | API + web in watch mode     |
+| `npm run build` | Build both apps             |
+| `npm run lint`  | ESLint + Prettier check     |
+| `npm test`      | API unit + e2e tests        |
+| `npm run seed`  | Reset and seed the database |
 
 ## Database
 
@@ -31,29 +31,29 @@ Optional: copy `.env.example` to `.env` and fill in values. Never commit `.env`.
 
 Password for every demo account: `password123`
 
-| University ID | ID type | Role | Notes |
-| --- | --- | --- | --- |
-| S1001 | STUDENT_ID | STUDENT | Safety-trained on *Laser Cutter 60W* |
-| S1002 | STUDENT_ID | STUDENT | Has an overdue loan (Digital Multimeter) |
-| T2001 | STAFF_ID | LOAN_DESK | |
-| T2002 | STAFF_ID | SAFETY_OFFICER | |
-| T2003 | STAFF_ID | FINANCE_OFFICER | |
-| T2004 | STAFF_ID | IT_ADMIN | |
-| T2005 | STAFF_ID | STUDENT | Staff account to promote in the admin demo |
+| University ID | ID type    | Role            | Notes                                      |
+| ------------- | ---------- | --------------- | ------------------------------------------ |
+| S1001         | STUDENT_ID | STUDENT         | Safety-trained on _Laser Cutter 60W_       |
+| S1002         | STUDENT_ID | STUDENT         | Has an overdue loan (Digital Multimeter)   |
+| T2001         | STAFF_ID   | LOAN_DESK       |                                            |
+| T2002         | STAFF_ID   | SAFETY_OFFICER  |                                            |
+| T2003         | STAFF_ID   | FINANCE_OFFICER |                                            |
+| T2004         | STAFF_ID   | IT_ADMIN        |                                            |
+| T2005         | STAFF_ID   | STUDENT         | Staff account to promote in the admin demo |
 
 ## Schema note
 
 Defined in `apps/api/src/database/schemas.ts`, enums in `enums.ts`. JSON responses use `id` (not `_id`).
 
-| Collection | Key fields | Indexes |
-| --- | --- | --- |
-| User | universityId, idType (STUDENT_ID \| STAFF_ID), name, email, passwordHash (never returned), role (STUDENT \| LOAN_DESK \| SAFETY_OFFICER \| FINANCE_OFFICER \| IT_ADMIN) | universityId unique |
-| Item | name, category, status (AVAILABLE \| BORROWED \| RESERVED), requiresSafetyBriefing, maxBorrowDays, takeHome, gpsLat/gpsLng, updatedAt | category, status |
-| BorrowRequest | itemId, userId, universityId, startDate, endDate, status (PENDING \| APPROVED \| DENIED \| CANCELLED \| FULFILLED), decidedById, decisionReason, createdAt | userId, status |
-| Loan | itemId, borrowerId, borrowerUniversityId, requestId?, checkedOutAt, dueAt, returnedAt?, checkedOutById, status (ACTIVE \| RETURNED \| OVERDUE), remindersSent (4D, 12H) | itemId, borrowerId, borrowerUniversityId, dueAt, status |
-| Fine | loanId, borrowerId, amountEgp, lateDays, paidAt?, paidAmount?, paidCurrency? | loanId unique, borrowerId |
-| SafetyTraining | userId, itemId, recordedById, recordedAt | (userId, itemId) unique |
-| Notification | userId, type, message, createdAt, readAt? | userId |
-| EmailOutbox | toUserId, subject, body, createdAt | toUserId |
+| Collection     | Key fields                                                                                                                                                              | Indexes                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| User           | universityId, idType (STUDENT_ID \| STAFF_ID), name, email, passwordHash (never returned), role (STUDENT \| LOAN_DESK \| SAFETY_OFFICER \| FINANCE_OFFICER \| IT_ADMIN) | universityId unique                                     |
+| Item           | name, category, status (AVAILABLE \| BORROWED \| RESERVED), requiresSafetyBriefing, maxBorrowDays, takeHome, gpsLat/gpsLng, updatedAt                                   | category, status                                        |
+| BorrowRequest  | itemId, userId, universityId, startDate, endDate, status (PENDING \| APPROVED \| DENIED \| CANCELLED \| FULFILLED), decidedById, decisionReason, createdAt              | userId, status                                          |
+| Loan           | itemId, borrowerId, borrowerUniversityId, requestId?, checkedOutAt, dueAt, returnedAt?, checkedOutById, status (ACTIVE \| RETURNED \| OVERDUE), remindersSent (4D, 12H) | itemId, borrowerId, borrowerUniversityId, dueAt, status |
+| Fine           | loanId, borrowerId, amountEgp, lateDays, paidAt?, paidAmount?, paidCurrency?                                                                                            | loanId unique, borrowerId                               |
+| SafetyTraining | userId, itemId, recordedById, recordedAt                                                                                                                                | (userId, itemId) unique                                 |
+| Notification   | userId, type, message, createdAt, readAt?                                                                                                                               | userId                                                  |
+| EmailOutbox    | toUserId, subject, body, createdAt                                                                                                                                      | toUserId                                                |
 
 Every model is registered globally by `DatabaseModule`, so any module can `@InjectModel(Loan.name)` without re-registering.
