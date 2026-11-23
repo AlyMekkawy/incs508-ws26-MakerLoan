@@ -63,6 +63,15 @@ export default function ItemDetailPage() {
         </dd>
         <dt>Where it can be used</dt>
         <dd>{item.takeHome ? 'Can be taken home' : 'Makerspace only'}</dd>
+        {/* The API only sends GPS to Safety Officers and IT Admins. */}
+        {item.gpsLat !== undefined && item.gpsLng !== undefined && (
+          <>
+            <dt>GPS location (Safety Officer only)</dt>
+            <dd data-testid="item-gps">
+              {item.gpsLat.toFixed(5)}, {item.gpsLng.toFixed(5)}
+            </dd>
+          </>
+        )}
       </dl>
       {item.status === 'AVAILABLE' && (
         // Member 2's request form (P3) reads ?itemId=
