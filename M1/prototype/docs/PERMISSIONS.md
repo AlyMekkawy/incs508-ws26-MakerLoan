@@ -41,3 +41,11 @@ list(@CurrentUser() user?: AuthUser) {}
 | Endpoint                                                                                     | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
 | -------------------------------------------------------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
 | `POST /loans/checkout`, `POST /loans/:id/return`, `GET /loans?status=&borrowerUniversityId=` |        |         |     ✔     |                |                 |    ✔     |
+
+## Users
+
+| Endpoint                                            | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| --------------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `GET /users?universityId=`, `PATCH /users/:id/role` |        |         |           |                |                 |    ✔     |
+
+Elevated roles (`LOAN_DESK`, `SAFETY_OFFICER`, `FINANCE_OFFICER`, `IT_ADMIN`) can only be given to `STAFF_ID` accounts. A new role takes effect at the user's next login.
