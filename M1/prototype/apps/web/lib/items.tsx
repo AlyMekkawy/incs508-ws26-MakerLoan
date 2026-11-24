@@ -1,3 +1,5 @@
+import { StatusBadge as Badge } from '@/components/ui/StatusBadge';
+
 export type ItemStatus = 'AVAILABLE' | 'BORROWED' | 'RESERVED';
 
 export interface Item {
@@ -22,10 +24,7 @@ export const STATUS_LABEL: Record<ItemStatus, string> = {
 /** R07: one fixed wording so it is testable. */
 export const SAFETY_NOTICE = 'Safety briefing required before you can borrow this item.';
 
+/** Item status badge; uses the shared StatusBadge (components/ui). */
 export function StatusBadge({ status }: { status: ItemStatus }) {
-  return (
-    <span className={`badge ${status}`} data-testid="item-status">
-      {STATUS_LABEL[status]}
-    </span>
-  );
+  return <Badge status={status} label={STATUS_LABEL[status]} testId="item-status" />;
 }

@@ -65,3 +65,23 @@ The demo clock moves the server's time forward so time-based behaviour can be sh
 1. Log in as `S1002`, open **My fines**: the seeded overdue Digital Multimeter has a fine and new requests are blocked.
 2. Log in as `T2003` (Finance Officer), open **Fines**, click **Record payment**: S1002 is unblocked at once. A Loan Desk worker (`T2001`) gets 403 here.
 3. Loan Desk checks an item out (for example Arduino Uno Kit, 14 days) to `S1001`. On `/demo`, advance to 4 days before the deadline: one 4-day reminder (in-app + simulated email). Advance again to 12 hours before: one 12-hour reminder. Past the deadline the loan turns OVERDUE and the fine starts (100 EGP day 1, +50 per extra day).
+
+## Web shell and shared components (P4-01)
+
+Every page renders inside `AppShell` (top bar + role-based sidebar), mounted once in `apps/web/app/layout.tsx`. Use these instead of writing your own:
+
+| Need                   | Use                                                                                                                                                                                       | File                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Call the API           | `apiGet<T>(path, query?)`, `apiPost<T>(path, body?)`, `apiPatch`, `apiDelete` (or `api()`): token added, errors thrown as `ApiError` with a readable message and `status` / `isForbidden` | `lib/api.ts`                    |
+| Who is signed in       | `useCurrentUser()` → `{ user, loading, hasRole, isMock }`                                                                                                                                 | `lib/auth.tsx`                  |
+| Protect a page         | `<RequireRole roles={['LOAN_DESK']}>…</RequireRole>`                                                                                                                                      | `components/RequireRole.tsx`    |
+| Success / error popups | `const toast = useToast(); toast.success('Saved'); toast.error(err)`                                                                                                                      | `components/ui/Toast.tsx`       |
+| Status pill            | `<StatusBadge status="PENDING" />` (items, requests, loans, PAID/UNPAID)                                                                                                                  | `components/ui/StatusBadge.tsx` |
+| Table                  | `<DataTable columns={…} rows={…} rowKey={(r) => r.id} empty="No requests." />` (loading + empty states built in)                                                                          | `components/ui/DataTable.tsx`   |
+| Form fields            | `<TextField>`, `<SelectField options={…}>`, `<TextAreaField>`, `<Button variant="danger" loading={busy}>`                                                                                 | `components/ui/FormField.tsx`   |
+
+Import UI pieces from `@/components/ui`.
+
+**Add a menu entry:** add a row to `NAV` in `apps/web/lib/nav.ts` with its `audience` (`'public'`, `'signed-in'` or a list of roles). Entries marked `soon: true` are placeholders for pages not built yet; remove the flag when your page lands. Hiding an entry is only for convenience: the API is the real protection (R03), so pages must still use `RequireRole` and handle 403.
+
+**Mock signed-in user (dev only):** to build a role's pages without logging in, create `apps/web/.env.local` with `NEXT_PUBLIC_MOCK_ROLE=LOAN_DESK` (or any role) and restart `npm run dev`. The top bar shows a "Mock user" badge. The mock has no token, so API calls that need a login still get 401/403. A real login takes priority. Ignored in production builds.
