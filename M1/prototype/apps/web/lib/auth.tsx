@@ -1,9 +1,17 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api, setToken, getToken } from './api';
+import { api, setToken, getToken, UNAUTHORIZED_EVENT } from './api';
 
 export type Role = 'STUDENT' | 'LOAN_DESK' | 'SAFETY_OFFICER' | 'FINANCE_OFFICER' | 'IT_ADMIN';
+
+export const ROLES: Role[] = [
+  'STUDENT',
+  'LOAN_DESK',
+  'SAFETY_OFFICER',
+  'FINANCE_OFFICER',
+  'IT_ADMIN',
+];
 
 export interface User {
   id: string;
@@ -17,6 +25,8 @@ export interface User {
 interface AuthState {
   user: User | null;
   loading: boolean;
+  /** true while the signed-in user is the dev mock (NEXT_PUBLIC_MOCK_ROLE), not a real login. */
+  isMock: boolean;
   login(universityId: string, password: string): Promise<User>;
   logout(): void;
   /** true if the user has one of the roles (IT Admin always passes, like the API). */
@@ -42,14 +52,47 @@ export const HOME_BY_ROLE: Record<Role, string> = {
   IT_ADMIN: '/admin',
 };
 
+/** Fake users matching the seed accounts, used only by the dev mock below. */
+const MOCK_USERS: Record<Role, User> = {
+  STUDENT: mock('S1001', 'STUDENT_ID', 'Sara Student', 'STUDENT'),
+  LOAN_DESK: mock('T2001', 'STAFF_ID', 'Laila LoanDesk', 'LOAN_DESK'),
+  SAFETY_OFFICER: mock('T2002', 'STAFF_ID', 'Samir Safety', 'SAFETY_OFFICER'),
+  FINANCE_OFFICER: mock('T2003', 'STAFF_ID', 'Fatma Finance', 'FINANCE_OFFICER'),
+  IT_ADMIN: mock('T2004', 'STAFF_ID', 'Adel Admin', 'IT_ADMIN'),
+};
+
+function mock(universityId: string, idType: User['idType'], name: string, role: Role): User {
+  return {
+    id: `mock-${universityId}`,
+    universityId,
+    idType,
+    name,
+    email: `${universityId.toLowerCase()}@uni.example`,
+    role,
+  };
+}
+
+/**
+ * Dev-only stand-in user while nobody is logged in.
+ * Set NEXT_PUBLIC_MOCK_ROLE=LOAN_DESK (etc.) in apps/web/.env.local and restart `npm run dev`.
+ * Only the UI is fooled: the mock has no token, so the API still answers 401/403 (R03).
+ * Never active in production builds.
+ */
+export function getMockUser(): User | null {
+  if (process.env.NODE_ENV === 'production') return null;
+  const role = process.env.NEXT_PUBLIC_MOCK_ROLE as Role | undefined;
+  return role && ROLES.includes(role) ? MOCK_USERS[role] : null;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [realUser, setRealUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const mockUser = getMockUser();
 
   useEffect(() => {
     if (!getToken()) return setLoading(false);
     api<User>('/auth/me')
-      .then(setUser)
+      .then(setRealUser)
       .catch(() => setToken(null))
       .finally(() => setLoading(false));
   }, []);
@@ -60,14 +103,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       json: { universityId, password },
     });
     setToken(res.accessToken);
-    setUser(res.user);
+    setRealUser(res.user);
     return res.user;
   }, []);
 
   const logout = useCallback(() => {
     setToken(null);
-    setUser(null);
+    setRealUser(null);
   }, []);
+
+  // token expired or was rejected somewhere in the app → drop the session
+  useEffect(() => {
+    const onUnauthorized = () => setRealUser(null);
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
+
+  const user = realUser ?? mockUser;
 
   const hasRole = useCallback(
     (...roles: Role[]) => !!user && (user.role === 'IT_ADMIN' || roles.includes(user.role)),
@@ -75,7 +127,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, hasRole }}>
+    <AuthContext.Provider
+      value={{ user, loading, isMock: !realUser && !!mockUser, login, logout, hasRole }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -85,4 +139,13 @@ export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
   return ctx;
+}
+
+/**
+ * The one function pages should use to ask "who is signed in?".
+ * Returns the real user after login, or the dev mock user (see getMockUser) when set.
+ */
+export function useCurrentUser() {
+  const { user, loading, hasRole, isMock } = useAuth();
+  return { user, loading, hasRole, isMock };
 }

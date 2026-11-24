@@ -1,6 +1,6 @@
 import './globals.css';
 import { AuthProvider } from '@/lib/auth';
-import Header from '@/components/Header';
+import AppShell from '@/components/AppShell';
 
 export const metadata = { title: 'MakerLoan' };
 
@@ -9,8 +9,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <AuthProvider>
-          <Header />
-          <main>{children}</main>
+          <AppShell>{children}</AppShell>
         </AuthProvider>
       </body>
     </html>
