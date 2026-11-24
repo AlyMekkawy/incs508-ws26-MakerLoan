@@ -2,9 +2,12 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ClockService } from '../clock/clock.service';
 import { RemindersService } from './reminders.service';
+import { FinesService } from './fines.service';
 
 export interface CheckResult {
   remindersSent: number;
+  markedOverdue: number;
+  finesUpdated: number;
 }
 
 /** The F4 scheduler: every minute (and on start-up, and after the demo clock moves). */
@@ -16,6 +19,7 @@ export class LoanMonitorService implements OnApplicationBootstrap {
   constructor(
     private clock: ClockService,
     private reminders: RemindersService,
+    private fines: FinesService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -41,7 +45,9 @@ export class LoanMonitorService implements OnApplicationBootstrap {
 
   private async check(): Promise<CheckResult> {
     const now = this.clock.now();
-    const remindersSent = await this.reminders.sendDueReminders(now);
-    return { remindersSent };
+    const remindersSent = await this.reminders.sendDueReminders(now); // R11
+    const markedOverdue = await this.fines.markOverdue(now); // R12
+    const finesUpdated = await this.fines.refreshFines(now); // R13
+    return { remindersSent, markedOverdue, finesUpdated };
   }
 }
