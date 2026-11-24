@@ -50,6 +50,16 @@ list(@CurrentUser() user?: AuthUser) {}
 
 Elevated roles (`LOAN_DESK`, `SAFETY_OFFICER`, `FINANCE_OFFICER`, `IT_ADMIN`) can only be given to `STAFF_ID` accounts. A new role takes effect at the user's next login.
 
+## Fines (F4)
+
+| Endpoint                                                           | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| ------------------------------------------------------------------ | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `GET /fines/mine`                                                  |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `GET /fines?borrowerId=&borrowerUniversityId=&status=unpaid\|paid` |        |         |     ✔     |                |        ✔        |    ✔     |
+| `POST /fines/:id/pay {amount, currency, date}`                     |        |         |           |                |        ✔        |    ✔     |
+
+A borrower with any fine that has no payment recorded is blocked from new borrow requests (`FinesService.assertCanRequest`, used by `POST /requests`).
+
 ## Demo clock (disabled when `NODE_ENV=production`, returns 404 there)
 
 | Endpoint                                                   | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
