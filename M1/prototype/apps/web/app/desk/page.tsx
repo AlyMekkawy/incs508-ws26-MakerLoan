@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Item } from '@/lib/items';
 import RequireRole from '@/components/RequireRole';
+import { Fine } from '@/lib/fines';
 
 interface Loan {
   id: string;
@@ -26,13 +27,19 @@ export default function DeskPage() {
 function Desk() {
   const [loans, setLoans] = useState<Loan[]>([]);
   const [items, setItems] = useState<Item[]>([]);
+  const [fineByLoan, setFineByLoan] = useState<Record<string, Fine>>({});
   const [search, setSearch] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const refresh = useCallback(async () => {
-    const [all, its] = await Promise.all([api<Loan[]>('/loans'), api<Item[]>('/items')]);
+    const [all, its, fines] = await Promise.all([
+      api<Loan[]>('/loans'),
+      api<Item[]>('/items'),
+      api<Fine[]>('/fines?status=unpaid'), // R13: current fine per overdue loan (F4)
+    ]);
     setLoans(all.filter((l) => l.status !== 'RETURNED'));
     setItems(its);
+    setFineByLoan(Object.fromEntries(fines.map((f) => [f.loanId, f])));
   }, []);
 
   useEffect(() => {
@@ -142,6 +149,9 @@ function Desk() {
                   <td>{fmt(l.checkedOutAt)}</td>
                   <td>
                     {fmt(l.dueAt)} {overdue && <strong className="error">Overdue</strong>}
+                    {fineByLoan[l.id] && (
+                      <div className="error">Fine so far: {fineByLoan[l.id].amountEgp} EGP</div>
+                    )}
                   </td>
                   <td>
                     {/* Return is per loan row: the desk finds the loan, then records it */}

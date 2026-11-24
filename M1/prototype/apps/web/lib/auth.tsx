@@ -38,7 +38,7 @@ export const HOME_BY_ROLE: Record<Role, string> = {
   STUDENT: '/items',
   LOAN_DESK: '/desk',
   SAFETY_OFFICER: '/items',
-  FINANCE_OFFICER: '/items',
+  FINANCE_OFFICER: '/finance/fines',
   IT_ADMIN: '/admin',
 };
 
