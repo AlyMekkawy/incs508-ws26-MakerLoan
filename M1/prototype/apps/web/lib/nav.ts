@@ -45,6 +45,13 @@ export const NAV: NavItem[] = [
     soon: true,
   },
   { href: '/fines', label: 'My fines', section: 'My account', audience: 'signed-in' },
+  {
+    href: '/notifications',
+    label: 'Notifications',
+    section: 'My account',
+    audience: 'signed-in',
+  },
+  { href: '/outbox', label: 'Simulated email', section: 'My account', audience: 'signed-in' },
 
   { href: '/desk', label: 'Check-out & returns', section: 'Loan Desk', audience: ['LOAN_DESK'] },
   {

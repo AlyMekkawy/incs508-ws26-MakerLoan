@@ -60,6 +60,14 @@ Elevated roles (`LOAN_DESK`, `SAFETY_OFFICER`, `FINANCE_OFFICER`, `IT_ADMIN`) ca
 
 A borrower with any fine that has no payment recorded is blocked from new borrow requests (`FinesService.assertCanRequest`, used by `POST /requests`).
 
+## Notifications (P4-02)
+
+| Endpoint                                                                                                                               | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| -------------------------------------------------------------------------------------------------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `GET /outbox` |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+
+Each user sees and marks only their own notifications and emails; someone else's notification id returns `404`.
+
 ## Demo clock (disabled when `NODE_ENV=production`, returns 404 there)
 
 | Endpoint                                                   | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |

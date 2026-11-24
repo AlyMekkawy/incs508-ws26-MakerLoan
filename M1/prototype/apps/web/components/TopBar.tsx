@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ROLE_LABEL, useAuth } from '@/lib/auth';
+import NotificationBell from './NotificationBell';
 
 export default function TopBar({
   menuOpen,
@@ -31,6 +32,7 @@ export default function TopBar({
       <div className="who">
         {user ? (
           <>
+            <NotificationBell />
             {/* R02: the signed-in university ID is always visible */}
             <span data-testid="header-university-id">
               <strong>{user.universityId}</strong> ·{' '}

@@ -64,7 +64,7 @@ The demo clock moves the server's time forward so time-based behaviour can be sh
 
 1. Log in as `S1002`, open **My fines**: the seeded overdue Digital Multimeter has a fine and new requests are blocked.
 2. Log in as `T2003` (Finance Officer), open **Fines**, click **Record payment**: S1002 is unblocked at once. A Loan Desk worker (`T2001`) gets 403 here.
-3. Loan Desk checks an item out (for example Arduino Uno Kit, 14 days) to `S1001`. On `/demo`, advance to 4 days before the deadline: one 4-day reminder (in-app + simulated email). Advance again to 12 hours before: one 12-hour reminder. Past the deadline the loan turns OVERDUE and the fine starts (100 EGP day 1, +50 per extra day).
+3. Loan Desk checks an item out (for example Arduino Uno Kit, 14 days) to `S1001`. On `/demo`, advance to 4 days before the deadline: one 4-day reminder: the bell in the top bar shows 1, **Notifications** lists it and **Simulated email** (`/outbox`) shows the email; the API console prints the same email. Advance again to 12 hours before: one 12-hour reminder. Past the deadline the loan turns OVERDUE and the fine starts (100 EGP day 1, +50 per extra day).
 
 ## Web shell and shared components (P4-01)
 
@@ -85,3 +85,19 @@ Import UI pieces from `@/components/ui`.
 **Add a menu entry:** add a row to `NAV` in `apps/web/lib/nav.ts` with its `audience` (`'public'`, `'signed-in'` or a list of roles). Entries marked `soon: true` are placeholders for pages not built yet; remove the flag when your page lands. Hiding an entry is only for convenience: the API is the real protection (R03), so pages must still use `RequireRole` and handle 403.
 
 **Mock signed-in user (dev only):** to build a role's pages without logging in, create `apps/web/.env.local` with `NEXT_PUBLIC_MOCK_ROLE=LOAN_DESK` (or any role) and restart `npm run dev`. The top bar shows a "Mock user" badge. The mock has no token, so API calls that need a login still get 401/403. A real login takes priority. Ignored in production builds.
+
+## Notifications (P4-02)
+
+`NotificationsService.send(userId, type, message)` is the **only** way to notify a user. One call stores the in-app notification (bell + `/notifications`), stores a simulated email in `EmailOutbox` (`/outbox`) and logs that email to the API console (the demo "delivery channel"; no real email or SMS is sent). `NotificationsModule` is global, so any module can inject it:
+
+```ts
+import { NotificationsService, NotificationType } from '../notifications/notifications.service';
+
+constructor(private notifications: NotificationsService) {}
+
+await this.notifications.send(request.userId, NotificationType.REQUEST_APPROVED, `Your request for ${item.name} was approved.`);
+```
+
+Types (and their email subjects) live in `NotificationType` / `subjectFor` in `notifications.service.ts`: `REQUEST_APPROVED`, `REQUEST_DENIED`, `RETURN_REMINDER`, `OVERDUE`, `FINE_PAID`. Add a new type there. F4's `Notifier` already forwards to this service through the `NOTIFICATIONS_SERVICE` token.
+
+Endpoints (any signed-in user, own data only): `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `GET /outbox`. The bell polls the unread count every 15 s.
