@@ -57,3 +57,11 @@ Defined in `apps/api/src/database/schemas.ts`, enums in `enums.ts`. JSON respons
 | EmailOutbox    | toUserId, subject, body, createdAt                                                                                                                                      | toUserId                                                |
 
 Every model is registered globally by `DatabaseModule`, so any module can `@InjectModel(Loan.name)` without re-registering.
+
+## Demo: reminders, overdue and fines (F4)
+
+The demo clock moves the server's time forward so time-based behaviour can be shown without waiting. Open `/demo` (signed in) or call `POST /demo/advance-time {"hours": 24}`. Checks run right after each step and every minute anyway. `POST /demo/reset-time` goes back to real time. Disabled when `NODE_ENV=production`.
+
+1. Log in as `S1002`, open **My fines**: the seeded overdue Digital Multimeter has a fine and new requests are blocked.
+2. Log in as `T2003` (Finance Officer), open **Fines**, click **Record payment**: S1002 is unblocked at once. A Loan Desk worker (`T2001`) gets 403 here.
+3. Loan Desk checks an item out (for example Arduino Uno Kit, 14 days) to `S1001`. On `/demo`, advance to 4 days before the deadline: one 4-day reminder (in-app + simulated email). Advance again to 12 hours before: one 12-hour reminder. Past the deadline the loan turns OVERDUE and the fine starts (100 EGP day 1, +50 per extra day).

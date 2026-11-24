@@ -17,6 +17,9 @@ export default function Header() {
         <Link href="/items">Catalogue</Link>
         {hasRole('LOAN_DESK') && <Link href="/desk">Loan Desk</Link>}
         {hasRole('IT_ADMIN') && <Link href="/admin">Admin</Link>}
+        {hasRole('FINANCE_OFFICER') && <Link href="/finance/fines">Fines</Link>}
+        {user && <Link href="/fines">My fines</Link>}
+        <Link href="/demo">Demo clock</Link>
       </nav>
       <div className="who">
         {user ? (
