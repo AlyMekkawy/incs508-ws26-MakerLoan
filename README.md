@@ -12,7 +12,7 @@
 | Aly Moataz Elmekawy | 16004662 | T25 | [AlyMekkawy](https://github.com/AlyMekkawy)|
 | Khaled Elmasry | 16002932 | T26 | [KhaledAhmedElmasry](https://github.com/KhaledAhmedElmasry)|
 | Hussien Shata | 16005103 | T26 | [hussienshata](https://github.com/hussienshata)|
-| Adham Walaa | 16007992 | T25 | [Adham-Walaa](https://.com/Adham-Walaa)|
+| Adham Walaa | 16007992 | T25 | [Adham-Walaa](https://github.com/Adham-Walaa)|
 | Omar Raslan | 16006931 | T26 | [Omar-Raslan-16006931](https://github.com/Omar-Raslan-16006931)|
 
 
@@ -20,3 +20,17 @@
 
 - [Software Requirements Specification](M1/SRS.md)
 - [AI Use Disclosure](AI-USE.md)
+- [Traceability Matrix (R01–R15)](docs/TRACEABILITY.md)
+- [Permission Matrix](docs/PERMISSIONS.md)
+- [Prototype Demo Walkthrough Script](M1/prototype/DEMO.md)
+- [Prototype Setup & Run Instructions](M1/prototype/README.md)
+
+## Quick Start (Prototype)
+
+```bash
+cd M1/prototype
+npm install
+npm run dev        # API on http://localhost:4000, Web on http://localhost:3000
+npm test           # Runs all 19 test suites (96 tests)
+```
+

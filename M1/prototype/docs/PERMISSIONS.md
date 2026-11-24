@@ -74,3 +74,44 @@ Each user sees and marks only their own notifications and emails; someone else's
 | ---------------------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
 | `GET /demo/clock`                                          |   ✔    |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
 | `POST /demo/advance-time {hours}`, `POST /demo/reset-time` |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+
+## Safety (F5, P4-03)
+
+| Endpoint                                        | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| ----------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `POST /safety-trainings {universityId, itemId}` |        |         |           |       ✔        |                 |    ✔     |
+| `GET /safety-trainings?universityId=&itemId=`   |        |         |           |       ✔        |                 |    ✔     |
+
+Training is recorded per item. A student must have a recorded safety training for an item requiring a safety briefing before requesting it (R15). Non-safety roles receive `403`.
+
+## Borrow Requests (F3)
+
+| Endpoint                                      | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| --------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `POST /requests {itemId, startDate, endDate}` |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `GET /requests/mine`                          |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `GET /requests?status=`                       |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/approve`                  |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/deny`                     |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/cancel`                   |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+
+## Safety (F5, P4-03)
+
+| Endpoint                                       | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| ---------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `POST /safety-trainings {universityId, itemId}` |        |         |           |       ✔        |                 |    ✔     |
+| `GET /safety-trainings?universityId=&itemId=`   |        |         |           |       ✔        |                 |    ✔     |
+
+Training is recorded per item. A student must have a recorded safety training for an item requiring a safety briefing before requesting it (R15). Non-safety roles receive `403`.
+
+## Borrow Requests (F3)
+
+| Endpoint                                       | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| ---------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `POST /requests {itemId, startDate, endDate}`  |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `GET /requests/mine`                           |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `GET /requests?status=`                        |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/approve`                   |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/deny`                      |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/cancel`                    |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+

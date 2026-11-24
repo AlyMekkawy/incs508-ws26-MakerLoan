@@ -42,7 +42,6 @@ export const NAV: NavItem[] = [
     label: 'My requests',
     section: 'My account',
     audience: 'signed-in',
-    soon: true,
   },
   { href: '/fines', label: 'My fines', section: 'My account', audience: 'signed-in' },
   {
@@ -59,15 +58,13 @@ export const NAV: NavItem[] = [
     label: 'Borrow requests',
     section: 'Loan Desk',
     audience: ['LOAN_DESK'],
-    soon: true,
   },
 
   {
-    href: '/safety/training',
+    href: '/safety',
     label: 'Safety training',
     section: 'Safety',
     audience: ['SAFETY_OFFICER'],
-    soon: true,
   },
 
   {

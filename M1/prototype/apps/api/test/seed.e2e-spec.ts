@@ -1,6 +1,13 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
+import * as path from 'path';
+import * as fs from 'fs';
 import { seed } from '../src/seed/seed';
+
+const cacheDir = path.resolve(__dirname, '../../../node_modules/.cache/mongodb-memory-server');
+if (fs.existsSync(cacheDir)) {
+  process.env.MONGOMS_DOWNLOAD_DIR ??= cacheDir;
+}
 
 describe('seed', () => {
   let mem: MongoMemoryServer;
