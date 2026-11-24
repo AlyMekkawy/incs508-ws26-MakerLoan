@@ -376,6 +376,66 @@ tr.overdue {
   background: var(--ok-soft);
 }
 
+/* ---------- notifications (P4-02) ---------- */
+.bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  font-size: 18px;
+  text-decoration: none;
+}
+.bell:hover,
+.bell:focus-visible {
+  background: var(--accent-soft);
+}
+.bell-count {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--bad);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+tr.unread {
+  background: var(--accent-soft);
+}
+.outbox {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.outbox li + li {
+  border-top: 1px solid var(--line);
+}
+.outbox summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.outbox-subject {
+  font-weight: 600;
+}
+.outbox-body {
+  padding: 0 12px 12px;
+}
+
 /* ---------- toasts ---------- */
 .toasts {
   position: fixed;
