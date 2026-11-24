@@ -49,3 +49,10 @@ list(@CurrentUser() user?: AuthUser) {}
 | `GET /users?universityId=`, `PATCH /users/:id/role` |        |         |           |                |                 |    ✔     |
 
 Elevated roles (`LOAN_DESK`, `SAFETY_OFFICER`, `FINANCE_OFFICER`, `IT_ADMIN`) can only be given to `STAFF_ID` accounts. A new role takes effect at the user's next login.
+
+## Demo clock (disabled when `NODE_ENV=production`, returns 404 there)
+
+| Endpoint                                                   | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| ---------------------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `GET /demo/clock`                                          |   ✔    |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `POST /demo/advance-time {hours}`, `POST /demo/reset-time` |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |

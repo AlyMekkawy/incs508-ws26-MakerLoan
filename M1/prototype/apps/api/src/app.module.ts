@@ -5,6 +5,8 @@ import { Public } from './auth/decorators';
 import { ItemsModule } from './items/items.module';
 import { LoansModule } from './loans/loans.module';
 import { UsersController } from './users/users.controller';
+import { ClockModule } from './clock/clock.module';
+import { OverdueModule } from './overdue/overdue.module';
 
 @Controller()
 class HealthController {
@@ -16,7 +18,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [DatabaseModule, AuthModule, ItemsModule, LoansModule],
+  imports: [DatabaseModule, ClockModule, AuthModule, ItemsModule, LoansModule, OverdueModule],
   controllers: [HealthController, UsersController],
 })
 export class AppModule {}
