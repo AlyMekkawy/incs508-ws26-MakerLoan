@@ -12,6 +12,7 @@ import { BorrowRequest, Item, Loan, LoanDoc, User } from '../database/schemas';
 import { ItemStatus, LoanStatus, RequestStatus } from '../database/enums';
 import { ItemsService } from '../items/items.service';
 import { AuthUser } from '../auth/auth.service';
+import { ClockService } from '../clock/clock.service';
 
 /**
  * Member 3 registers this token in their module:
@@ -39,6 +40,7 @@ export class LoansService {
     @InjectModel(Item.name) private itemModel: Model<Item>,
     @InjectModel(BorrowRequest.name) private requests: Model<BorrowRequest>,
     private items: ItemsService,
+    private clock: ClockService,
     @Optional() @Inject(FINES_SERVICE) private fines?: FinesHook,
   ) {}
 
@@ -76,7 +78,7 @@ export class LoansService {
 
     // Atomic: fails with 409 if another desk changed the item meanwhile.
     await this.items.setStatus(item.id, ItemStatus.BORROWED, [item.status]);
-    const now = new Date();
+    const now = this.clock.now(); // demo clock (P3-05), real time otherwise
     const loan = await this.loans.create({
       itemId: item._id,
       borrowerId: borrower._id,
@@ -97,7 +99,7 @@ export class LoansService {
     if (!loan) throw new NotFoundException(`Loan ${loanId} not found.`);
     if (loan.status === LoanStatus.RETURNED)
       throw new ConflictException('Loan is already returned.');
-    const now = new Date();
+    const now = this.clock.now(); // demo clock (P3-05), real time otherwise
     const wasOverdue = loan.status === LoanStatus.OVERDUE || now > loan.dueAt;
     loan.returnedAt = now;
     loan.status = LoanStatus.RETURNED;
