@@ -31,7 +31,7 @@ export class UsersController {
 
   @Get()
   async find(@Query('universityId') universityId?: string) {
-    const filter = universityId ? { universityId: universityId.trim() } : {};
+    const filter = universityId ? { universityId: universityId.trim().toUpperCase() } : {};
     return (await this.users.find(filter).sort({ universityId: 1 })).map(pick);
   }
 

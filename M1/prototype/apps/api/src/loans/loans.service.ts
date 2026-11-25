@@ -46,7 +46,7 @@ export class LoansService {
 
   /** R05: Loan Desk checks an item out against the borrower's university ID. */
   async checkout(body: CheckoutBody, desk: AuthUser) {
-    const universityId = body?.borrowerUniversityId?.trim();
+    const universityId = body?.borrowerUniversityId?.trim().toUpperCase();
     if (!universityId || !body.itemId) {
       throw new BadRequestException('borrowerUniversityId and itemId are required.');
     }
@@ -119,7 +119,8 @@ export class LoansService {
       }
       filter.status = query.status;
     }
-    if (query.borrowerUniversityId) filter.borrowerUniversityId = query.borrowerUniversityId;
+    if (query.borrowerUniversityId)
+      filter.borrowerUniversityId = query.borrowerUniversityId.trim().toUpperCase();
     const loans = await this.loans.find(filter).sort({ dueAt: 1 });
     return this.withItemNames(loans);
   }

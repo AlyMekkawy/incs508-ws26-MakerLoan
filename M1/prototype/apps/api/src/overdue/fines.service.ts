@@ -135,7 +135,9 @@ export class FinesService implements FinesHook {
       filter.borrowerId = query.borrowerId;
     }
     if (query.borrowerUniversityId) {
-      const user = await this.users.findOne({ universityId: query.borrowerUniversityId.trim() });
+      const user = await this.users.findOne({
+        universityId: query.borrowerUniversityId.trim().toUpperCase(),
+      });
       if (!user) return [];
       filter.borrowerId = user._id;
     }

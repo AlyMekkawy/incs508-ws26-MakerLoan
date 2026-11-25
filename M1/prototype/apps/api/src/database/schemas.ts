@@ -6,7 +6,8 @@ const ref = (name: string) => ({ type: MongooseSchema.Types.ObjectId, ref: name,
 
 @Schema({ timestamps: true })
 export class User {
-  @Prop({ required: true, unique: true }) universityId: string;
+  // Stored trimmed + uppercase; lookups normalise the same way (auth, users, loans, fines, safety).
+  @Prop({ required: true, unique: true, trim: true, uppercase: true }) universityId: string;
   @Prop({ required: true, enum: IdType }) idType: IdType;
   @Prop({ required: true }) name: string;
   @Prop({ required: true }) email: string;
