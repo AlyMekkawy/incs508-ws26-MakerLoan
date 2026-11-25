@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -20,6 +22,29 @@ export interface CreateRequestBody {
   itemId?: string;
   startDate?: string | Date;
   endDate?: string | Date;
+}
+
+/** Distinct rejection codes for POST /requests, returned as `code` next to `message`. */
+export const RequestRejection = {
+  FINE_BLOCKED: 'FINE_BLOCKED',
+  INVALID_ITEM: 'INVALID_ITEM',
+  ITEM_UNAVAILABLE: 'ITEM_UNAVAILABLE',
+  INVALID_DATES: 'INVALID_DATES',
+  START_IN_PAST: 'START_IN_PAST',
+  PERIOD_TOO_LONG: 'PERIOD_TOO_LONG',
+  SAFETY_TRAINING_REQUIRED: 'SAFETY_TRAINING_REQUIRED',
+} as const;
+export type RequestRejectionCode = (typeof RequestRejection)[keyof typeof RequestRejection];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function startOfUtcDay(d: Date) {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+/** Throws an HTTP error with body { statusCode, code, message } so UI and tests can tell reasons apart. */
+function reject(status: HttpStatus, code: RequestRejectionCode, message: string): never {
+  throw new HttpException({ statusCode: status, code, message }, status);
 }
 
 export interface DenyRequestBody {
@@ -41,23 +66,39 @@ export class RequestsService {
 
   /**
    * R02, R08, R12, R15: Borrower requests an available item.
-   * - Blocked if borrower has unpaid fines (R12).
-   * - Item must be AVAILABLE and borrow period <= maxBorrowDays (R08).
-   * - Item requiring safety briefing is rejected if user has no safety training (R15).
-   * - University ID recorded on the request (R02).
+   * Every rejection carries a distinct `code` (see RequestRejection) and a plain message:
+   * - FINE_BLOCKED: borrower has an unpaid fine (R12).
+   * - ITEM_UNAVAILABLE: item is not AVAILABLE (R08).
+   * - START_IN_PAST: start date is before today (R08).
+   * - PERIOD_TOO_LONG: endDate - startDate > maxBorrowDays (R08).
+   * - SAFETY_TRAINING_REQUIRED: item needs a briefing and the user has no training (R15).
+   * The requester's university ID is stored on the request (R02).
    */
   async create(body: CreateRequestBody, user: AuthUser) {
-    // R12: Fines block check
-    await this.finesService.assertCanRequest(user.id);
+    // R12: Fines block check (keeps FinesService's message, adds the code)
+    try {
+      await this.finesService.assertCanRequest(user.id);
+    } catch (e) {
+      if (e instanceof ForbiddenException) {
+        reject(HttpStatus.FORBIDDEN, RequestRejection.FINE_BLOCKED, e.message);
+      }
+      throw e;
+    }
 
     if (!body?.itemId || !isValidObjectId(body.itemId)) {
-      throw new BadRequestException('itemId is required and must be a valid ID.');
+      reject(
+        HttpStatus.BAD_REQUEST,
+        RequestRejection.INVALID_ITEM,
+        'itemId is required and must be a valid ID.',
+      );
     }
     const item = await this.itemsService.findDoc(body.itemId);
 
     // R08: Item must be available
     if (item.status !== ItemStatus.AVAILABLE) {
-      throw new ConflictException(
+      reject(
+        HttpStatus.CONFLICT,
+        RequestRejection.ITEM_UNAVAILABLE,
         `${item.name} is not available (currently ${item.status.toLowerCase()}).`,
       );
     }
@@ -65,24 +106,40 @@ export class RequestsService {
     const now = this.clock.now();
     const startDate = body.startDate ? new Date(body.startDate) : now;
     if (isNaN(startDate.getTime())) {
-      throw new BadRequestException('startDate is invalid.');
+      reject(HttpStatus.BAD_REQUEST, RequestRejection.INVALID_DATES, 'startDate is invalid.');
     }
 
-    const maxMs = item.maxBorrowDays * 24 * 60 * 60 * 1000;
-    const defaultEnd = new Date(startDate.getTime() + maxMs);
-    const endDate = body.endDate ? new Date(body.endDate) : defaultEnd;
+    const maxMs = item.maxBorrowDays * DAY_MS;
+    const endDate = body.endDate ? new Date(body.endDate) : new Date(startDate.getTime() + maxMs);
     if (isNaN(endDate.getTime())) {
-      throw new BadRequestException('endDate is invalid.');
+      reject(HttpStatus.BAD_REQUEST, RequestRejection.INVALID_DATES, 'endDate is invalid.');
+    }
+    if (endDate <= startDate) {
+      reject(
+        HttpStatus.BAD_REQUEST,
+        RequestRejection.INVALID_DATES,
+        'endDate must be after startDate.',
+      );
     }
 
-    if (endDate <= startDate) {
-      throw new BadRequestException('endDate must be after startDate.');
+    // R08: start must not be in the past (a date-only start of "today" is fine)
+    if (startDate.getTime() < startOfUtcDay(now).getTime()) {
+      reject(
+        HttpStatus.BAD_REQUEST,
+        RequestRejection.START_IN_PAST,
+        'The start date cannot be in the past.',
+      );
     }
 
     // R08: Max borrow period check
-    if (endDate.getTime() - startDate.getTime() > maxMs + 1000) {
-      throw new BadRequestException(
-        `Requested period exceeds the maximum borrow period of ${item.maxBorrowDays} day(s).`,
+    const periodMs = endDate.getTime() - startDate.getTime();
+    if (periodMs > maxMs) {
+      const days = Math.ceil(periodMs / DAY_MS);
+      reject(
+        HttpStatus.BAD_REQUEST,
+        RequestRejection.PERIOD_TOO_LONG,
+        `Requested period of ${days} day(s) exceeds the maximum borrow period of ` +
+          `${item.maxBorrowDays} day(s) for ${item.name}.`,
       );
     }
 
@@ -90,7 +147,9 @@ export class RequestsService {
     if (item.requiresSafetyBriefing) {
       const trained = await this.safetyService.hasTraining(user.id, item.id);
       if (!trained) {
-        throw new ForbiddenException(
+        reject(
+          HttpStatus.FORBIDDEN,
+          RequestRejection.SAFETY_TRAINING_REQUIRED,
           `Safety briefing required: you have not completed safety training for ${item.name}.`,
         );
       }
@@ -99,7 +158,7 @@ export class RequestsService {
     const req = await this.requests.create({
       itemId: item._id,
       userId: new Types.ObjectId(user.id),
-      universityId: user.universityId,
+      universityId: user.universityId, // R02
       startDate,
       endDate,
       status: RequestStatus.PENDING,
