@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import RequireRole from '@/components/RequireRole';
@@ -57,7 +58,9 @@ function FinanceFines() {
 
   return (
     <>
-      <h1>Fines</h1>
+      <h1>
+        Fines <ReqTag ids="R12 R13" />
+      </h1>
       {msg && (
         <p className={msg.ok ? '' : 'error'} role="alert">
           {msg.text}

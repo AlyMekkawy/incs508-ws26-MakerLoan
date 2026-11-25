@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -132,7 +133,9 @@ function NewRequestPage() {
   if (!user) {
     return (
       <div>
-        <h1>Request an item</h1>
+        <h1>
+          Request an item <ReqTag ids="R08 R02 R12 R15" />
+        </h1>
         <p>
           Please <Link href="/login">log in</Link> to make a borrow request.
         </p>
@@ -147,7 +150,9 @@ function NewRequestPage() {
           ← Back to {itemIdParam ? 'item' : 'catalogue'}
         </Link>
       </p>
-      <h1>Request an item</h1>
+      <h1>
+        Request an item <ReqTag ids="R08 R02 R12 R15" />
+      </h1>
       <p className="muted">
         The Loan Desk reviews every request. You will get a notification when it is approved or
         denied.

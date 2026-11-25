@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag, DueBadge } from '@/lib/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -29,7 +30,9 @@ export default function MyFinesPage() {
 
   return (
     <>
-      <h1>My fines</h1>
+      <h1>
+        My fines <ReqTag ids="R12 R13" />
+      </h1>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -72,7 +75,9 @@ export default function MyFinesPage() {
             {fines.map((f) => (
               <tr key={f.id} className={f.paid ? '' : 'overdue'}>
                 <td>{f.itemName}</td>
-                <td>{formatDate(f.dueAt)}</td>
+                <td>
+                  {formatDate(f.dueAt)} {f.dueAt && !f.returnedAt && <DueBadge dueAt={f.dueAt} />}
+                </td>
                 <td>{f.returnedAt ? formatDate(f.returnedAt) : <strong>Not yet</strong>}</td>
                 <td>{days(f.lateDays)}</td>
                 <td>

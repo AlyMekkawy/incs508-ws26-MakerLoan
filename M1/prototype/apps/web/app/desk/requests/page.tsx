@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
 import RequireRole from '@/components/RequireRole';
@@ -128,7 +129,9 @@ function DeskRequests() {
 
   return (
     <>
-      <h1>Borrow requests</h1>
+      <h1>
+        Borrow requests <ReqTag ids="R10" />
+      </h1>
       <p className="muted">
         Approving sets the item to RESERVED for the borrower. Denying needs a reason. Both notify
         the borrower, and decisions are final. An approved request nobody picked up can be
