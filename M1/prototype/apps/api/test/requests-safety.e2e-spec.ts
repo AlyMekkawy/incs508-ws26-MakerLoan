@@ -35,6 +35,7 @@ describe('R15 end-to-end check: safety-item request rejection and acceptance', (
       .send({ itemId: safetyItem.id });
 
     expect(res.status).toBe(403);
+    expect(res.body.code).toBe('SAFETY_TRAINING_REQUIRED');
     expect(res.body.message).toMatch(/safety briefing required/i);
     expect(res.body.message).toContain(safetyItem.name);
   });
@@ -72,6 +73,7 @@ describe('R15 end-to-end check: safety-item request rejection and acceptance', (
       .send({ itemId: cnc.id });
 
     expect(res.status).toBe(403);
+    expect(res.body.code).toBe('SAFETY_TRAINING_REQUIRED');
     expect(res.body.message).toMatch(/safety briefing required/i);
     expect(res.body.message).toContain(cnc.name);
   });

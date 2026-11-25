@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -20,6 +22,29 @@ export interface CreateRequestBody {
   itemId?: string;
   startDate?: string | Date;
   endDate?: string | Date;
+}
+
+/** Distinct rejection codes for POST /requests, returned as `code` next to `message`. */
+export const RequestRejection = {
+  FINE_BLOCKED: 'FINE_BLOCKED',
+  INVALID_ITEM: 'INVALID_ITEM',
+  ITEM_UNAVAILABLE: 'ITEM_UNAVAILABLE',
+  INVALID_DATES: 'INVALID_DATES',
+  START_IN_PAST: 'START_IN_PAST',
+  PERIOD_TOO_LONG: 'PERIOD_TOO_LONG',
+  SAFETY_TRAINING_REQUIRED: 'SAFETY_TRAINING_REQUIRED',
+} as const;
+export type RequestRejectionCode = (typeof RequestRejection)[keyof typeof RequestRejection];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function startOfUtcDay(d: Date) {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+/** Throws an HTTP error with body { statusCode, code, message } so UI and tests can tell reasons apart. */
+function reject(status: HttpStatus, code: RequestRejectionCode, message: string): never {
+  throw new HttpException({ statusCode: status, code, message }, status);
 }
 
 export interface DenyRequestBody {
@@ -41,23 +66,39 @@ export class RequestsService {
 
   /**
    * R02, R08, R12, R15: Borrower requests an available item.
-   * - Blocked if borrower has unpaid fines (R12).
-   * - Item must be AVAILABLE and borrow period <= maxBorrowDays (R08).
-   * - Item requiring safety briefing is rejected if user has no safety training (R15).
-   * - University ID recorded on the request (R02).
+   * Every rejection carries a distinct `code` (see RequestRejection) and a plain message:
+   * - FINE_BLOCKED: borrower has an unpaid fine (R12).
+   * - ITEM_UNAVAILABLE: item is not AVAILABLE (R08).
+   * - START_IN_PAST: start date is before today (R08).
+   * - PERIOD_TOO_LONG: endDate - startDate > maxBorrowDays (R08).
+   * - SAFETY_TRAINING_REQUIRED: item needs a briefing and the user has no training (R15).
+   * The requester's university ID is stored on the request (R02).
    */
   async create(body: CreateRequestBody, user: AuthUser) {
-    // R12: Fines block check
-    await this.finesService.assertCanRequest(user.id);
+    // R12: Fines block check (keeps FinesService's message, adds the code)
+    try {
+      await this.finesService.assertCanRequest(user.id);
+    } catch (e) {
+      if (e instanceof ForbiddenException) {
+        reject(HttpStatus.FORBIDDEN, RequestRejection.FINE_BLOCKED, e.message);
+      }
+      throw e;
+    }
 
     if (!body?.itemId || !isValidObjectId(body.itemId)) {
-      throw new BadRequestException('itemId is required and must be a valid ID.');
+      reject(
+        HttpStatus.BAD_REQUEST,
+        RequestRejection.INVALID_ITEM,
+        'itemId is required and must be a valid ID.',
+      );
     }
     const item = await this.itemsService.findDoc(body.itemId);
 
     // R08: Item must be available
     if (item.status !== ItemStatus.AVAILABLE) {
-      throw new ConflictException(
+      reject(
+        HttpStatus.CONFLICT,
+        RequestRejection.ITEM_UNAVAILABLE,
         `${item.name} is not available (currently ${item.status.toLowerCase()}).`,
       );
     }
@@ -65,30 +106,40 @@ export class RequestsService {
     const now = this.clock.now();
     const startDate = body.startDate ? new Date(body.startDate) : now;
     if (isNaN(startDate.getTime())) {
-      throw new BadRequestException('startDate is invalid.');
-    }
-    // Day granularity so "today" (any time) is still allowed.
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
-    if (startDate < today) {
-      throw new BadRequestException('startDate cannot be in the past.');
+      reject(HttpStatus.BAD_REQUEST, RequestRejection.INVALID_DATES, 'startDate is invalid.');
     }
 
-    const maxMs = item.maxBorrowDays * 24 * 60 * 60 * 1000;
-    const defaultEnd = new Date(startDate.getTime() + maxMs);
-    const endDate = body.endDate ? new Date(body.endDate) : defaultEnd;
+    const maxMs = item.maxBorrowDays * DAY_MS;
+    const endDate = body.endDate ? new Date(body.endDate) : new Date(startDate.getTime() + maxMs);
     if (isNaN(endDate.getTime())) {
-      throw new BadRequestException('endDate is invalid.');
+      reject(HttpStatus.BAD_REQUEST, RequestRejection.INVALID_DATES, 'endDate is invalid.');
+    }
+    if (endDate <= startDate) {
+      reject(
+        HttpStatus.BAD_REQUEST,
+        RequestRejection.INVALID_DATES,
+        'endDate must be after startDate.',
+      );
     }
 
-    if (endDate <= startDate) {
-      throw new BadRequestException('endDate must be after startDate.');
+    // R08: start must not be in the past (a date-only start of "today" is fine)
+    if (startDate.getTime() < startOfUtcDay(now).getTime()) {
+      reject(
+        HttpStatus.BAD_REQUEST,
+        RequestRejection.START_IN_PAST,
+        'The start date cannot be in the past.',
+      );
     }
 
     // R08: Max borrow period check
-    if (endDate.getTime() - startDate.getTime() > maxMs + 1000) {
-      throw new BadRequestException(
-        `Requested period exceeds the maximum borrow period of ${item.maxBorrowDays} day(s).`,
+    const periodMs = endDate.getTime() - startDate.getTime();
+    if (periodMs > maxMs) {
+      const days = Math.ceil(periodMs / DAY_MS);
+      reject(
+        HttpStatus.BAD_REQUEST,
+        RequestRejection.PERIOD_TOO_LONG,
+        `Requested period of ${days} day(s) exceeds the maximum borrow period of ` +
+          `${item.maxBorrowDays} day(s) for ${item.name}.`,
       );
     }
 
@@ -96,7 +147,9 @@ export class RequestsService {
     if (item.requiresSafetyBriefing) {
       const trained = await this.safetyService.hasTraining(user.id, item.id);
       if (!trained) {
-        throw new ForbiddenException(
+        reject(
+          HttpStatus.FORBIDDEN,
+          RequestRejection.SAFETY_TRAINING_REQUIRED,
           `Safety briefing required: you have not completed safety training for ${item.name}.`,
         );
       }
@@ -105,7 +158,7 @@ export class RequestsService {
     const req = await this.requests.create({
       itemId: item._id,
       userId: new Types.ObjectId(user.id),
-      universityId: user.universityId,
+      universityId: user.universityId, // R02
       startDate,
       endDate,
       status: RequestStatus.PENDING,
@@ -142,17 +195,12 @@ export class RequestsService {
   }
 
   /**
-   * R10: Loan Desk approves a borrow request. Item becomes RESERVED.
-   * Borrower receives in-app notification and simulated email.
+   * R10: Loan Desk approves a PENDING request. Item becomes RESERVED, request APPROVED.
+   * Decisions are final: an already decided request returns 409. Both steps are atomic, so two
+   * desk workers cannot approve the same request or reserve the same item twice.
    */
   async approve(id: string, desk: AuthUser) {
-    if (!isValidObjectId(id)) throw new BadRequestException('Invalid requestId.');
-    const req = await this.requests.findById(id);
-    if (!req) throw new NotFoundException(`Request ${id} not found.`);
-    if (req.status !== RequestStatus.PENDING) {
-      throw new ConflictException(`Request is already ${req.status.toLowerCase()}.`);
-    }
-
+    const req = await this.findPending(id);
     const item = await this.itemsService.findDoc(String(req.itemId));
     if (item.status !== ItemStatus.AVAILABLE) {
       throw new ConflictException(
@@ -160,76 +208,108 @@ export class RequestsService {
       );
     }
 
-    // Atomically set item status to RESERVED
-    await this.itemsService.setStatus(item.id, ItemStatus.RESERVED, [ItemStatus.AVAILABLE]);
+    try {
+      await this.itemsService.setStatus(item.id, ItemStatus.RESERVED, [ItemStatus.AVAILABLE]);
+    } catch (e) {
+      if (e instanceof ConflictException) {
+        throw new ConflictException(`${item.name} is no longer available.`);
+      }
+      throw e;
+    }
 
-    req.status = RequestStatus.APPROVED;
-    req.decidedById = new Types.ObjectId(desk.id);
-    await req.save();
+    const approved = await this.requests.findOneAndUpdate(
+      { _id: req._id, status: RequestStatus.PENDING },
+      { status: RequestStatus.APPROVED, decidedById: new Types.ObjectId(desk.id) },
+      { new: true },
+    );
+    if (!approved) {
+      // Someone else decided it in the meantime: undo the reservation.
+      await this.itemsService.setStatus(item.id, ItemStatus.AVAILABLE, [ItemStatus.RESERVED]);
+      throw await this.alreadyDecided(id);
+    }
 
     await this.notifications.send(
-      req.userId,
+      approved.userId,
       NotificationType.REQUEST_APPROVED,
       `Your borrow request for ${item.name} was approved. You may collect it from the Loan Desk.`,
     );
-
-    return (await this.present([req]))[0];
+    return (await this.present([approved]))[0];
   }
 
   /**
-   * R10: Loan Desk denies a borrow request. Item stays AVAILABLE.
-   * Borrower receives in-app notification and simulated email with decision reason.
+   * R10: Loan Desk denies a PENDING request with a reason. Item stays as it is.
+   * The borrower is notified with the reason.
    */
   async deny(id: string, body: DenyRequestBody, desk: AuthUser) {
-    if (!isValidObjectId(id)) throw new BadRequestException('Invalid requestId.');
-    const req = await this.requests.findById(id);
-    if (!req) throw new NotFoundException(`Request ${id} not found.`);
-    if (req.status !== RequestStatus.PENDING) {
-      throw new ConflictException(`Request is already ${req.status.toLowerCase()}.`);
-    }
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+    if (!reason) throw new BadRequestException('A reason is required to deny a request.');
+    const req = await this.findPending(id);
 
-    const reason = body?.reason?.trim() || 'No reason provided';
-    req.status = RequestStatus.DENIED;
-    req.decidedById = new Types.ObjectId(desk.id);
-    req.decisionReason = reason;
-    await req.save();
+    const denied = await this.requests.findOneAndUpdate(
+      { _id: req._id, status: RequestStatus.PENDING },
+      {
+        status: RequestStatus.DENIED,
+        decidedById: new Types.ObjectId(desk.id),
+        decisionReason: reason,
+      },
+      { new: true },
+    );
+    if (!denied) throw await this.alreadyDecided(id);
 
-    const item = await this.itemsService.findDoc(String(req.itemId));
+    const item = await this.itemsService.findDoc(String(denied.itemId));
     await this.notifications.send(
-      req.userId,
+      denied.userId,
       NotificationType.REQUEST_DENIED,
       `Your borrow request for ${item.name} was denied: ${reason}`,
     );
-
-    return (await this.present([req]))[0];
+    return (await this.present([denied]))[0];
   }
 
   /**
-   * POST /requests/:id/cancel: Requester or Loan Desk cancels a request.
+   * POST /requests/:id/cancel (Loan Desk): cancels an APPROVED request nobody picked up and
+   * returns the item from RESERVED to AVAILABLE. There is no automatic expiry (team decision).
    */
-  async cancel(id: string, user: AuthUser) {
+  async cancel(id: string, desk: AuthUser) {
+    if (!isValidObjectId(id)) throw new BadRequestException('Invalid requestId.');
+    const cancelled = await this.requests.findOneAndUpdate(
+      { _id: id, status: RequestStatus.APPROVED },
+      { status: RequestStatus.CANCELLED, decidedById: new Types.ObjectId(desk.id) },
+      { new: true },
+    );
+    if (!cancelled) {
+      const req = await this.requests.findById(id);
+      if (!req) throw new NotFoundException(`Request ${id} not found.`);
+      throw new ConflictException(
+        `Only an approved request that was not picked up can be cancelled; this request is ` +
+          `${req.status.toLowerCase()}.`,
+      );
+    }
+
+    const item = await this.itemsService.findDoc(String(cancelled.itemId));
+    if (item.status === ItemStatus.RESERVED) {
+      await this.itemsService.setStatus(item.id, ItemStatus.AVAILABLE, [ItemStatus.RESERVED]);
+    }
+    await this.notifications.send(
+      cancelled.userId,
+      NotificationType.REQUEST_CANCELLED,
+      `Your approved request for ${item.name} was cancelled by the Loan Desk because it was not ` +
+        `picked up. You can request it again.`,
+    );
+    return (await this.present([cancelled]))[0];
+  }
+
+  private async findPending(id: string) {
     if (!isValidObjectId(id)) throw new BadRequestException('Invalid requestId.');
     const req = await this.requests.findById(id);
     if (!req) throw new NotFoundException(`Request ${id} not found.`);
+    if (req.status !== RequestStatus.PENDING) throw await this.alreadyDecided(id);
+    return req;
+  }
 
-    // If caller is not owner and not Loan Desk / Admin
-    if (String(req.userId) !== user.id && user.role !== 'LOAN_DESK' && user.role !== 'IT_ADMIN') {
-      throw new ForbiddenException('You cannot cancel someone else’s request.');
-    }
-
-    if (req.status === RequestStatus.CANCELLED || req.status === RequestStatus.FULFILLED) {
-      throw new ConflictException(`Request is already ${req.status.toLowerCase()}.`);
-    }
-
-    if (req.status === RequestStatus.APPROVED) {
-      // Revert item from RESERVED to AVAILABLE
-      await this.itemsService.setStatus(String(req.itemId), ItemStatus.AVAILABLE);
-    }
-
-    req.status = RequestStatus.CANCELLED;
-    await req.save();
-
-    return (await this.present([req]))[0];
+  private async alreadyDecided(id: string) {
+    const req = await this.requests.findById(id, 'status');
+    const status = req?.status.toLowerCase() ?? 'decided';
+    return new ConflictException(`Request is already ${status}. Decisions are final.`);
   }
 
   private async present(requests: BorrowRequestDoc[]) {

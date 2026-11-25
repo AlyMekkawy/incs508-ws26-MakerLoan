@@ -3,53 +3,50 @@
 import { ReqTag } from '@/lib/ui';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 
-interface RequestItem {
+interface MyRequest {
   id: string;
   itemId: string;
-  itemName: string;
-  itemStatus?: string;
+  itemName?: string;
   startDate: string;
   endDate: string;
-  status: string;
+  status: 'PENDING' | 'APPROVED' | 'DENIED' | 'CANCELLED' | 'FULFILLED';
   decisionReason?: string;
   createdAt: string;
 }
 
+const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'UTC' });
+
+/** What the borrower should know about each status (R08, R10). */
+function decision(r: MyRequest) {
+  switch (r.status) {
+    case 'PENDING':
+      return <span className="muted">Waiting for the Loan Desk</span>;
+    case 'APPROVED':
+      return <span>Approved — collect it from the Loan Desk</span>;
+    case 'DENIED':
+      return (
+        <span data-testid="decision-reason">Denied: {r.decisionReason || 'no reason given'}</span>
+      );
+    case 'CANCELLED':
+      return <span className="muted">Cancelled by the Loan Desk (not picked up)</span>;
+    case 'FULFILLED':
+      return <span className="muted">Picked up</span>;
+  }
+}
+
 export default function MyRequestsPage() {
   const { user, loading } = useAuth();
-  const [requests, setRequests] = useState<RequestItem[]>([]);
-  const [fetching, setFetching] = useState(true);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  async function loadRequests() {
-    try {
-      const list = await api<RequestItem[]>('/requests/mine');
-      setRequests(list);
-    } catch (err: any) {
-      setMsg({ ok: false, text: err.message });
-    } finally {
-      setFetching(false);
-    }
-  }
+  const [requests, setRequests] = useState<MyRequest[] | null>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    if (user) loadRequests();
+    if (!user) return;
+    api<MyRequest[]>('/requests/mine').then(setRequests, (e) => setError(errorMessage(e)));
   }, [user]);
-
-  async function cancelRequest(id: string) {
-    if (!confirm('Are you sure you want to cancel this request?')) return;
-    try {
-      await api(`/requests/${id}/cancel`, { method: 'POST' });
-      setMsg({ ok: true, text: 'Request cancelled.' });
-      loadRequests();
-    } catch (err: any) {
-      setMsg({ ok: false, text: err.message });
-    }
-  }
 
   if (loading) return <p className="muted">Loading…</p>;
   if (!user) {
@@ -74,59 +71,44 @@ export default function MyRequestsPage() {
         </Link>
       </div>
 
-      {msg && (
-        <p className={msg.ok ? 'notice' : 'error'} role="alert">
-          {msg.text}
+      {error && (
+        <p className="error" role="alert">
+          {error}
         </p>
       )}
 
-      {fetching ? (
+      {!requests && !error ? (
         <p className="muted">Loading requests…</p>
-      ) : requests.length === 0 ? (
-        <p className="muted">You have no borrow requests yet.</p>
+      ) : requests?.length === 0 ? (
+        <p className="muted">
+          You have no borrow requests yet. Find something in the{' '}
+          <Link href="/items">catalogue</Link>.
+        </p>
       ) : (
         <table>
           <thead>
             <tr>
               <th>Item</th>
               <th>Period</th>
+              <th>Requested on</th>
               <th>Status</th>
-              <th>Details</th>
-              <th>Action</th>
+              <th>Decision</th>
             </tr>
           </thead>
           <tbody>
-            {requests.map((r) => (
+            {requests?.map((r) => (
               <tr key={r.id}>
                 <td>
-                  <strong>{r.itemName}</strong>
+                  <Link href={`/items/${r.itemId}`}>{r.itemName ?? 'Item'}</Link>
                 </td>
                 <td>
-                  {new Date(r.startDate).toLocaleDateString('en-GB')} –{' '}
-                  {new Date(r.endDate).toLocaleDateString('en-GB')}
+                  {date(r.startDate)} – {date(r.endDate)}
                 </td>
+                <td>{date(r.createdAt)}</td>
                 <td>
                   <StatusBadge status={r.status} />
                 </td>
-                <td>
-                  {r.status === 'DENIED' && r.decisionReason && (
-                    <span style={{ color: '#c5221f' }}>Reason: {r.decisionReason}</span>
-                  )}
-                  {r.status === 'APPROVED' && (
-                    <span style={{ color: '#137333' }}>Ready for collection at Loan Desk</span>
-                  )}
-                </td>
-                <td>
-                  {r.status === 'PENDING' && (
-                    <button
-                      type="button"
-                      onClick={() => cancelRequest(r.id)}
-                      style={{ fontSize: '0.85em', padding: '4px 8px' }}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </td>
+                <td>{decision(r)}</td>
               </tr>
             ))}
           </tbody>
