@@ -1,9 +1,16 @@
 import { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import * as path from 'path';
+import * as fs from 'fs';
 import { AppModule } from '../src/app.module';
 import { stopMemoryServer } from '../src/database/database.module';
 import { DEMO_PASSWORD } from '../src/seed/seed';
+
+const cacheDir = path.resolve(__dirname, '../../../node_modules/.cache/mongodb-memory-server');
+if (fs.existsSync(cacheDir)) {
+  process.env.MONGOMS_DOWNLOAD_DIR ??= cacheDir;
+}
 
 /** Boots the full API on a fresh, seeded in-memory MongoDB. */
 export async function createApp(controllers: Type[] = []): Promise<INestApplication> {

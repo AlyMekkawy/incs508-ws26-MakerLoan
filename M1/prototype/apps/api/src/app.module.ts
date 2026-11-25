@@ -8,6 +8,8 @@ import { UsersController } from './users/users.controller';
 import { ClockModule } from './clock/clock.module';
 import { OverdueModule } from './overdue/overdue.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { SafetyModule } from './safety/safety.module';
+import { RequestsModule } from './requests/requests.module';
 
 @Controller()
 class HealthController {
@@ -27,6 +29,8 @@ class HealthController {
     LoansModule,
     NotificationsModule,
     OverdueModule,
+    SafetyModule,
+    RequestsModule,
   ],
   controllers: [HealthController, UsersController],
 })

@@ -2,8 +2,16 @@ import { Global, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import * as path from 'path';
+import * as fs from 'fs';
 import { models } from './schemas';
 import { seed } from '../seed/seed';
+
+// Ensure embedded MongoDB finds the downloaded binary in workspace root node_modules
+const cacheDir = path.resolve(__dirname, '../../../../node_modules/.cache/mongodb-memory-server');
+if (fs.existsSync(cacheDir)) {
+  process.env.MONGOMS_DOWNLOAD_DIR ??= cacheDir;
+}
 
 // Expose `id` instead of `_id`, drop `__v` in every JSON response.
 mongoose.set('toJSON', {

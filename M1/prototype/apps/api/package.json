@@ -6,7 +6,7 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "seed": "ts-node src/seed/run-seed.ts",
-    "test": "jest --forceExit"
+    "test": "jest --runInBand --forceExit"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",
