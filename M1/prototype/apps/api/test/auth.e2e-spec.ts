@@ -53,4 +53,16 @@ describe('Auth (R01)', () => {
     await http().post('/auth/login').send({ universityId: 'S1001', password: 'nope' }).expect(401);
     await http().get('/auth/me').expect(401);
   });
+
+  it('university IDs ignore letter case and surrounding spaces (login and admin search)', async () => {
+    const login = await http()
+      .post('/auth/login')
+      .send({ universityId: ' t2004 ', password: 'password123' })
+      .expect(200);
+    const found = await http()
+      .get('/users?universityId=t2005')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .expect(200);
+    expect(found.body.map((u: any) => u.universityId)).toEqual(['T2005']);
+  });
 });

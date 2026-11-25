@@ -57,7 +57,7 @@ export class SafetyService {
    * Records who recorded it and when.
    */
   async recordTraining(body: RecordTrainingBody, officer: AuthUser) {
-    const universityId = body?.universityId?.trim();
+    const universityId = body?.universityId?.trim().toUpperCase();
     if (!universityId) {
       throw new BadRequestException('universityId is required.');
     }
@@ -95,7 +95,9 @@ export class SafetyService {
   async list(query: SafetyQuery) {
     const filter: Record<string, unknown> = {};
     if (query?.universityId) {
-      const user = await this.users.findOne({ universityId: query.universityId.trim() });
+      const user = await this.users.findOne({
+        universityId: query.universityId.trim().toUpperCase(),
+      });
       if (!user) return [];
       filter.userId = user._id;
     }

@@ -49,7 +49,7 @@ export class AuthService {
     if (missing.length) throw new BadRequestException(`Missing fields: ${missing.join(', ')}`);
     if (password!.length < 8)
       throw new BadRequestException('Password must be at least 8 characters.');
-    const id = universityId!.trim();
+    const id = universityId!.trim().toUpperCase();
     if (await this.users.exists({ universityId: id })) {
       throw new ConflictException(`University ID ${id} is already registered.`);
     }
@@ -65,7 +65,9 @@ export class AuthService {
   }
 
   async login(universityId?: string, password?: string) {
-    const user = await this.users.findOne({ universityId }).select('+passwordHash');
+    const user = await this.users
+      .findOne({ universityId: universityId?.trim().toUpperCase() })
+      .select('+passwordHash');
     if (!user || !password || !(await bcrypt.compare(password, user.passwordHash))) {
       throw new UnauthorizedException('Wrong university ID or password.');
     }
