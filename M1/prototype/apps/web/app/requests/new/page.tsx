@@ -1,11 +1,37 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { api } from '@/lib/api';
+import { api, ApiError, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Item, SAFETY_NOTICE, StatusBadge } from '@/lib/items';
+import { Button, SelectField, TextField, useToast } from '@/components/ui';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Dates are handled as YYYY-MM-DD (UTC), the same way the API reads them. */
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const addDays = (iso: string, days: number) =>
+  new Date(Date.parse(iso) + days * DAY_MS).toISOString().slice(0, 10);
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'UTC' });
+const plural = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
+
+type Field = 'item' | 'start' | 'end' | 'form';
+type Errors = Partial<Record<Field, string>>;
+
+/** Which field each API rejection code (POST /requests, P3-01) belongs under. */
+const FIELD_FOR_CODE: Record<string, Field> = {
+  INVALID_ITEM: 'item',
+  ITEM_UNAVAILABLE: 'item',
+  SAFETY_TRAINING_REQUIRED: 'item',
+  START_IN_PAST: 'start',
+  INVALID_DATES: 'end',
+  PERIOD_TOO_LONG: 'end',
+  FINE_BLOCKED: 'form',
+};
 
 export default function NewRequestPageWrapper() {
   return (
@@ -17,60 +43,86 @@ export default function NewRequestPageWrapper() {
 
 function NewRequestPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const itemIdParam = searchParams.get('itemId');
-
+  const toast = useToast();
+  const itemIdParam = useSearchParams().get('itemId');
   const { user, loading } = useAuth();
-  const [items, setItems] = useState<Item[]>([]);
-  const [selectedItemId, setSelectedItemId] = useState<string>(itemIdParam || '');
-  const [startDate, setStartDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [endDate, setEndDate] = useState<string>('');
+
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [itemId, setItemId] = useState(itemIdParam ?? '');
+  const [startDate, setStartDate] = useState(todayIso());
+  const [endDate, setEndDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Errors>({});
+  const [blockedByFine, setBlockedByFine] = useState(false);
 
+  // Load the catalogue once: available items, plus the one linked from the item page.
   useEffect(() => {
-    api<Item[]>('/items').then((list) => {
-      const available = list.filter((i) => i.status === 'AVAILABLE');
-      setItems(available);
-      if (!selectedItemId && available.length > 0) {
-        setSelectedItemId(available[0].id);
-      }
-    });
-  }, [selectedItemId]);
+    api<Item[]>('/items').then(
+      (list) => {
+        const choices = list.filter((i) => i.status === 'AVAILABLE' || i.id === itemIdParam);
+        setItems(choices);
+        setItemId((current) => current || choices.find((i) => i.status === 'AVAILABLE')?.id || '');
+      },
+      (e) => setLoadError(errorMessage(e)),
+    );
+  }, [itemIdParam]);
 
-  const selectedItem = items.find((i) => i.id === selectedItemId);
+  const item = items?.find((i) => i.id === itemId);
+  const latestEnd = item && startDate ? addDays(startDate, item.maxBorrowDays) : '';
 
-  // Set default end date based on item's maxBorrowDays
+  // Default the end date to the longest allowed period whenever item or start changes.
   useEffect(() => {
-    if (selectedItem && startDate) {
-      const start = new Date(startDate);
-      const end = new Date(start.getTime() + selectedItem.maxBorrowDays * 24 * 60 * 60 * 1000);
-      setEndDate(end.toISOString().slice(0, 10));
+    if (latestEnd) setEndDate(latestEnd);
+  }, [latestEnd]);
+
+  // Live client-side checks; the API runs the same rules and has the final say.
+  const liveErrors = useMemo<Errors>(() => {
+    const e: Errors = {};
+    if (item && item.status !== 'AVAILABLE') {
+      e.item = `${item.name} is not available (currently ${item.status.toLowerCase()}).`;
     }
-  }, [selectedItem, startDate]);
+    if (startDate && startDate < todayIso()) e.start = 'The start date cannot be in the past.';
+    if (startDate && endDate) {
+      const days = daysBetween(startDate, endDate);
+      if (days <= 0) e.end = 'The end date must be after the start date.';
+      else if (item && days > item.maxBorrowDays) {
+        e.end =
+          `Requested period of ${plural(days)} exceeds the maximum borrow period of ` +
+          `${plural(item.maxBorrowDays)} for ${item.name}.`;
+      }
+    }
+    return e;
+  }, [item, startDate, endDate]);
+
+  const shown: Errors = { ...liveErrors, ...errors };
+  const period = startDate && endDate ? daysBetween(startDate, endDate) : 0;
+
+  function clearServerErrors() {
+    setErrors({});
+    setBlockedByFine(false);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setRejectionReason(null);
-    setSuccessMsg(null);
-    if (!selectedItemId) return;
+    clearServerErrors();
+    if (!itemId) {
+      setErrors({ item: 'Choose an item to request.' });
+      return;
+    }
+    if (Object.keys(liveErrors).length) return;
 
     setSubmitting(true);
     try {
-      await api('/requests', {
-        method: 'POST',
-        json: {
-          itemId: selectedItemId,
-          startDate: new Date(startDate).toISOString(),
-          endDate: new Date(endDate).toISOString(),
-        },
-      });
-      setSuccessMsg('Your request has been submitted and is pending Loan Desk approval.');
-      setTimeout(() => router.push('/requests'), 1500);
-    } catch (err: any) {
-      // P4-05: Make sure the UI shows the rejection reason clearly
-      setRejectionReason(err.message || 'Request failed.');
+      await api('/requests', { method: 'POST', json: { itemId, startDate, endDate } });
+      toast.success(`Request for ${item?.name ?? 'the item'} sent. The Loan Desk will review it.`);
+      router.push('/requests');
+    } catch (err) {
+      const code =
+        err instanceof ApiError ? (err.body as { code?: string } | null)?.code : undefined;
+      const field = (code && FIELD_FOR_CODE[code]) || 'form';
+      setErrors({ [field]: errorMessage(err) });
+      setBlockedByFine(code === 'FINE_BLOCKED');
     } finally {
       setSubmitting(false);
     }
@@ -80,7 +132,7 @@ function NewRequestPage() {
   if (!user) {
     return (
       <div>
-        <h1>Request Item</h1>
+        <h1>Request an item</h1>
         <p>
           Please <Link href="/login">log in</Link> to make a borrow request.
         </p>
@@ -91,98 +143,102 @@ function NewRequestPage() {
   return (
     <>
       <p>
-        <Link href="/items">← Back to catalogue</Link>
+        <Link href={itemIdParam ? `/items/${itemIdParam}` : '/items'}>
+          ← Back to {itemIdParam ? 'item' : 'catalogue'}
+        </Link>
       </p>
-      <h1>Submit Borrow Request</h1>
+      <h1>Request an item</h1>
+      <p className="muted">
+        The Loan Desk reviews every request. You will get a notification when it is approved or
+        denied.
+      </p>
 
-      {rejectionReason && (
-        <div
-          role="alert"
-          style={{
-            background: '#fce8e6',
-            color: '#c5221f',
-            border: '1px solid #fad2cf',
-            borderRadius: 8,
-            padding: 16,
-            marginBottom: 20,
-            fontWeight: 500,
-          }}
-          data-testid="rejection-reason"
-        >
-          <strong>Request Rejected:</strong>
-          <p style={{ margin: '8px 0 0 0' }}>{rejectionReason}</p>
+      {loadError && <p className="error">{loadError}</p>}
+
+      {shown.form && (
+        <div className="error" role="alert" data-testid="rejection-reason">
+          <strong>Request rejected:</strong> {shown.form}
+          {blockedByFine && (
+            <>
+              {' '}
+              <Link href="/fines">See my fines</Link>
+            </>
+          )}
         </div>
       )}
 
-      {successMsg && (
-        <p className="notice" role="status" style={{ marginBottom: 20 }}>
-          {successMsg}
-        </p>
-      )}
+      <form className="stack" onSubmit={handleSubmit} style={{ maxWidth: 520 }} noValidate>
+        <SelectField
+          label="Item"
+          name="itemId"
+          value={itemId}
+          onChange={(e) => {
+            setItemId(e.target.value);
+            clearServerErrors();
+          }}
+          disabled={submitting || !items}
+          placeholder={items ? 'Choose an item' : 'Loading items…'}
+          options={(items ?? []).map((i) => ({
+            value: i.id,
+            label: `${i.name} (${i.category}) — max ${plural(i.maxBorrowDays)}`,
+            disabled: i.status !== 'AVAILABLE',
+          }))}
+          error={shown.item}
+          hint={
+            item ? (
+              <>
+                <StatusBadge status={item.status} />
+                {item.requiresSafetyBriefing && <> ⚠ {SAFETY_NOTICE}</>}
+              </>
+            ) : undefined
+          }
+        />
 
-      <form className="stack" onSubmit={handleSubmit} style={{ maxWidth: 500 }}>
-        <label>
-          Item
-          <select
-            value={selectedItemId}
-            onChange={(e) => setSelectedItemId(e.target.value)}
-            disabled={submitting}
-          >
-            {items.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.name} ({i.category}) — max {i.maxBorrowDays} day
-                {i.maxBorrowDays === 1 ? '' : 's'}
-              </option>
-            ))}
-          </select>
-        </label>
+        <TextField
+          label="Start date"
+          type="date"
+          name="startDate"
+          value={startDate}
+          min={todayIso()}
+          onChange={(e) => {
+            setStartDate(e.target.value);
+            clearServerErrors();
+          }}
+          required
+          disabled={submitting}
+          error={shown.start}
+        />
 
-        {selectedItem && (
-          <div
-            style={{
-              margin: '8px 0',
-              padding: 12,
-              border: '1px solid var(--border, #eee)',
-              borderRadius: 6,
-            }}
-          >
-            <p style={{ margin: 0 }}>
-              Status: <StatusBadge status={selectedItem.status} /> | Max borrow:{' '}
-              {selectedItem.maxBorrowDays} day(s)
-            </p>
-            {selectedItem.requiresSafetyBriefing && (
-              <p style={{ margin: '8px 0 0 0', color: '#b06000', fontWeight: 600 }}>
-                ⚠ {SAFETY_NOTICE}
-              </p>
-            )}
-          </div>
-        )}
+        <TextField
+          label="End date"
+          type="date"
+          name="endDate"
+          value={endDate}
+          min={startDate ? addDays(startDate, 1) : undefined}
+          max={latestEnd || undefined}
+          onChange={(e) => {
+            setEndDate(e.target.value);
+            clearServerErrors();
+          }}
+          required
+          disabled={submitting}
+          error={shown.end}
+          hint={
+            item ? (
+              <span data-testid="max-period-hint">
+                Maximum {plural(item.maxBorrowDays)}
+                {latestEnd && <> — latest end date {formatDate(latestEnd)}</>}
+                {period > 0 && <> (you picked {plural(period)})</>}
+              </span>
+            ) : (
+              'Choose an item to see its maximum borrow period.'
+            )
+          }
+        />
 
-        <label>
-          Start date
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            required
-            disabled={submitting}
-          />
-        </label>
-
-        <label>
-          End date
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            required
-            disabled={submitting}
-          />
-        </label>
-
-        <button type="submit" disabled={submitting || !selectedItemId}>
-          {submitting ? 'Submitting…' : 'Submit request'}
-        </button>
+        <Button type="submit" loading={submitting} disabled={!itemId}>
+          Submit request
+        </Button>
       </form>
     </>
   );
