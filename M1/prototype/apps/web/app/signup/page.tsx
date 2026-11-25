@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -35,7 +36,9 @@ export default function SignupPage() {
 
   return (
     <>
-      <h1>Sign up</h1>
+      <h1>
+        Sign up <ReqTag ids="R01" />
+      </h1>
       <form className="stack" onSubmit={onSubmit}>
         <label>
           ID type

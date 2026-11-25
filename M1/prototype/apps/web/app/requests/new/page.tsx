@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -93,7 +94,9 @@ function NewRequestPage() {
       <p>
         <Link href="/items">← Back to catalogue</Link>
       </p>
-      <h1>Submit Borrow Request</h1>
+      <h1>
+        Request equipment <ReqTag ids="R08 R02 R12 R15" />
+      </h1>
 
       {rejectionReason && (
         <div

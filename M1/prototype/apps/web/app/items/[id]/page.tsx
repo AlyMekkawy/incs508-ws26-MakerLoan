@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -42,7 +43,9 @@ export default function ItemDetailPage() {
       <p>
         <Link href="/items">← Catalogue</Link>
       </p>
-      <h1>{item.name}</h1>
+      <h1>
+        {item.name} <ReqTag ids="R06 R07 R09" />
+      </h1>
       <p>
         <StatusBadge status={item.status} />{' '}
         <span className="muted" data-testid="last-updated">

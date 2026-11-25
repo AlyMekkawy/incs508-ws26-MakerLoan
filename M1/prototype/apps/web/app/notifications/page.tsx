@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { apiGet, errorMessage } from '@/lib/api';
@@ -112,7 +113,9 @@ export default function NotificationsPage() {
 
   return (
     <>
-      <h1>Notifications</h1>
+      <h1>
+        Notifications <ReqTag ids="R10 R11" />
+      </h1>
       <p className="muted">
         Decisions on your borrow requests and return reminders (4 days and 12 hours before the
         deadline). Each one is also sent to your <Link href="/outbox">simulated email inbox</Link>.

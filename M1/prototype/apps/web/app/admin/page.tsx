@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { ROLE_LABEL, Role, User, useAuth } from '@/lib/auth';
@@ -50,7 +51,9 @@ function RoleAssignment() {
 
   return (
     <>
-      <h1>Role assignment</h1>
+      <h1>
+        Role assignment <ReqTag ids="R04 R03" />
+      </h1>
       <form className="stack" onSubmit={search}>
         <label>
           University ID

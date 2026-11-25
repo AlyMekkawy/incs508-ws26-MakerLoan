@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag, DueBadge } from '@/lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Item } from '@/lib/items';
@@ -89,7 +90,9 @@ function Desk() {
 
   return (
     <>
-      <h1>Loan Desk</h1>
+      <h1>
+        Loan Desk <ReqTag ids="R05 R02" />
+      </h1>
       {msg && (
         <p className={msg.ok ? '' : 'error'} role="alert">
           {msg.text}
@@ -148,7 +151,7 @@ function Desk() {
                   <td>{l.borrowerUniversityId}</td>
                   <td>{fmt(l.checkedOutAt)}</td>
                   <td>
-                    {fmt(l.dueAt)} {overdue && <strong className="error">Overdue</strong>}
+                    {fmt(l.dueAt)} <DueBadge dueAt={l.dueAt} />
                     {fineByLoan[l.id] && (
                       <div className="error">Fine so far: {fineByLoan[l.id].amountEgp} EGP</div>
                     )}

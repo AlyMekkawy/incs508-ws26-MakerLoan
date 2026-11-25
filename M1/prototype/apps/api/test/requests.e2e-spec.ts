@@ -49,6 +49,17 @@ describe('Borrow Requests API (R08, R10)', () => {
     expect(res.body.message).toMatch(/exceeds the maximum borrow period/i);
   });
 
+  it('R08: rejects a request whose start date is in the past with 400', async () => {
+    const yesterday = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const res = await http()
+      .post('/requests')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ itemId: availableItem.id, startDate: yesterday.toISOString() });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/cannot be in the past/i);
+  });
+
   it('R10: Loan Desk approves request -> item becomes RESERVED and user is notified', async () => {
     // 1. Submit request
     const reqRes = await http()
