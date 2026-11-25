@@ -1,14 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import RequireRole from '@/components/RequireRole';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Button, TextAreaField, useToast } from '@/components/ui';
 
-interface RequestItem {
+interface DeskRequest {
   id: string;
   itemId: string;
-  itemName: string;
+  itemName?: string;
+  itemStatus?: string;
   userId: string;
   universityId: string;
   userName?: string;
@@ -19,6 +21,17 @@ interface RequestItem {
   createdAt: string;
 }
 
+type Filter = 'PENDING' | 'APPROVED' | 'DENIED' | 'CANCELLED' | 'ALL';
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'DENIED', label: 'Denied' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'ALL', label: 'All' },
+];
+
+const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'UTC' });
+
 export default function DeskRequestsPage() {
   return (
     <RequireRole roles={['LOAN_DESK']}>
@@ -28,172 +41,209 @@ export default function DeskRequestsPage() {
 }
 
 function DeskRequests() {
-  const [requests, setRequests] = useState<RequestItem[]>([]);
-  const [filter, setFilter] = useState<string>('PENDING');
-  const [loading, setLoading] = useState(true);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const toast = useToast();
+  const [filter, setFilter] = useState<Filter>('PENDING');
+  const [requests, setRequests] = useState<DeskRequest[] | null>(null);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [denyId, setDenyId] = useState<string | null>(null);
-  const [denyReason, setDenyReason] = useState<string>('');
+  const [denyReason, setDenyReason] = useState('');
+  const [denyError, setDenyError] = useState('');
 
-  const loadRequests = useCallback(async () => {
+  const load = useCallback(async () => {
+    setError('');
     try {
-      const url = filter === 'ALL' ? '/requests' : `/requests?status=${filter}`;
-      const list = await api<RequestItem[]>(url);
-      setRequests(list);
-    } catch (err: any) {
-      setMsg({ ok: false, text: err.message });
-    } finally {
-      setLoading(false);
+      const query = filter === 'ALL' ? undefined : { status: filter };
+      setRequests(await api<DeskRequest[]>('/requests', { query }));
+    } catch (e) {
+      setError(errorMessage(e));
     }
   }, [filter]);
 
   useEffect(() => {
-    loadRequests();
-  }, [loadRequests]);
+    setRequests(null);
+    load();
+  }, [load]);
 
-  async function handleApprove(id: string) {
-    setMsg(null);
+  /** Runs one decision, shows the result and refreshes the list. */
+  async function act(id: string, action: () => Promise<unknown>, success: string) {
+    setBusyId(id);
     try {
-      await api(`/requests/${id}/approve`, { method: 'POST' });
-      setMsg({
-        ok: true,
-        text: 'Request approved. Item is now RESERVED and borrower has been notified.',
-      });
-      loadRequests();
-    } catch (err: any) {
-      setMsg({ ok: false, text: err.message });
+      await action();
+      toast.success(success);
+      return true;
+    } catch (e) {
+      toast.error(e);
+      return false;
+    } finally {
+      setBusyId(null);
+      await load();
     }
   }
 
-  async function handleDeny(e: React.FormEvent) {
+  const approve = (r: DeskRequest) =>
+    act(
+      r.id,
+      () => api(`/requests/${r.id}/approve`, { method: 'POST' }),
+      `Approved: ${r.itemName} is now RESERVED for ${r.universityId}, who has been notified.`,
+    );
+
+  async function deny(e: React.FormEvent, r: DeskRequest) {
     e.preventDefault();
-    if (!denyId) return;
-    setMsg(null);
-    try {
-      await api(`/requests/${denyId}/deny`, {
-        method: 'POST',
-        json: { reason: denyReason },
-      });
-      setMsg({ ok: true, text: 'Request denied and borrower has been notified.' });
-      setDenyId(null);
-      setDenyReason('');
-      loadRequests();
-    } catch (err: any) {
-      setMsg({ ok: false, text: err.message });
+    const reason = denyReason.trim();
+    if (!reason) {
+      setDenyError('A reason is required to deny a request.');
+      return;
     }
+    const ok = await act(
+      r.id,
+      () => api(`/requests/${r.id}/deny`, { method: 'POST', json: { reason } }),
+      `Denied the request from ${r.universityId}, who has been notified.`,
+    );
+    if (ok) closeDeny();
+  }
+
+  function cancel(r: DeskRequest) {
+    if (!confirm(`Cancel the approved request for ${r.itemName}? The item becomes AVAILABLE.`)) {
+      return;
+    }
+    act(
+      r.id,
+      () => api(`/requests/${r.id}/cancel`, { method: 'POST' }),
+      `Cancelled: ${r.itemName} is AVAILABLE again and ${r.universityId} has been notified.`,
+    );
+  }
+
+  function openDeny(id: string) {
+    setDenyId(id);
+    setDenyReason('');
+    setDenyError('');
+  }
+
+  function closeDeny() {
+    setDenyId(null);
+    setDenyReason('');
+    setDenyError('');
   }
 
   return (
     <>
-      <h1>Loan Desk: Borrow Requests (R10)</h1>
+      <h1>Borrow requests</h1>
       <p className="muted">
-        Review pending requests from students. Approving sets the item to RESERVED. Denying notifies
-        the student.
+        Approving sets the item to RESERVED for the borrower. Denying needs a reason. Both notify
+        the borrower, and decisions are final. An approved request nobody picked up can be
+        cancelled, which makes the item available again.
       </p>
 
-      {msg && (
-        <p className={msg.ok ? 'notice' : 'error'} role="alert">
-          {msg.text}
+      <div role="tablist" style={{ display: 'flex', gap: 8, margin: '16px 0', flexWrap: 'wrap' }}>
+        {FILTERS.map((f) => (
+          <Button
+            key={f.value}
+            type="button"
+            role="tab"
+            aria-selected={filter === f.value}
+            variant={filter === f.value ? 'primary' : 'secondary'}
+            onClick={() => setFilter(f.value)}
+          >
+            {f.label}
+          </Button>
+        ))}
+      </div>
+
+      {error && (
+        <p className="error" role="alert">
+          {error}
         </p>
       )}
 
-      <div style={{ display: 'flex', gap: 8, margin: '16px 0' }}>
-        <button
-          type="button"
-          onClick={() => setFilter('PENDING')}
-          style={{ fontWeight: filter === 'PENDING' ? 700 : 400 }}
-        >
-          Pending
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilter('APPROVED')}
-          style={{ fontWeight: filter === 'APPROVED' ? 700 : 400 }}
-        >
-          Approved
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilter('DENIED')}
-          style={{ fontWeight: filter === 'DENIED' ? 700 : 400 }}
-        >
-          Denied
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilter('ALL')}
-          style={{ fontWeight: filter === 'ALL' ? 700 : 400 }}
-        >
-          All
-        </button>
-      </div>
-
-      {loading ? (
+      {!requests && !error ? (
         <p className="muted">Loading requests…</p>
-      ) : requests.length === 0 ? (
-        <p className="muted">No {filter.toLowerCase()} requests.</p>
+      ) : requests?.length === 0 ? (
+        <p className="muted">No {filter === 'ALL' ? '' : `${filter.toLowerCase()} `}requests.</p>
       ) : (
         <table>
           <thead>
             <tr>
-              <th>Borrower</th>
+              <th>Borrower (university ID)</th>
               <th>Item</th>
               <th>Period</th>
+              <th>Requested on</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {requests.map((r) => (
-              <tr key={r.id}>
+            {requests?.map((r) => (
+              <tr key={r.id} data-testid={`request-${r.id}`}>
                 <td>
-                  <strong>{r.userName || r.universityId}</strong> (<code>{r.universityId}</code>)
+                  <code>{r.universityId}</code>
+                  {r.userName && <div className="muted">{r.userName}</div>}
                 </td>
                 <td>{r.itemName}</td>
                 <td>
-                  {new Date(r.startDate).toLocaleDateString('en-GB')} –{' '}
-                  {new Date(r.endDate).toLocaleDateString('en-GB')}
+                  {date(r.startDate)} – {date(r.endDate)}
                 </td>
+                <td>{date(r.createdAt)}</td>
                 <td>
                   <StatusBadge status={r.status} />
                 </td>
                 <td>
-                  {r.status === 'PENDING' && (
+                  {r.status === 'PENDING' && denyId !== r.id && (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
+                      <Button
                         type="button"
-                        onClick={() => handleApprove(r.id)}
-                        style={{
-                          fontSize: '0.85em',
-                          background: '#137333',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: 4,
-                          padding: '4px 8px',
-                        }}
+                        loading={busyId === r.id}
+                        disabled={!!busyId}
+                        onClick={() => approve(r)}
                       >
                         Approve
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
-                        onClick={() => {
-                          setDenyId(r.id);
-                          setDenyReason('');
-                        }}
-                        style={{
-                          fontSize: '0.85em',
-                          background: '#c5221f',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: 4,
-                          padding: '4px 8px',
-                        }}
+                        variant="danger"
+                        disabled={!!busyId}
+                        onClick={() => openDeny(r.id)}
                       >
                         Deny
-                      </button>
+                      </Button>
                     </div>
                   )}
-                  {r.status === 'DENIED' && r.decisionReason && (
+                  {r.status === 'PENDING' && denyId === r.id && (
+                    <form className="stack" onSubmit={(e) => deny(e, r)}>
+                      <TextAreaField
+                        label="Reason for denial"
+                        rows={2}
+                        value={denyReason}
+                        onChange={(e) => {
+                          setDenyReason(e.target.value);
+                          setDenyError('');
+                        }}
+                        placeholder="e.g. Item booked for a scheduled lab"
+                        error={denyError}
+                        autoFocus
+                      />
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <Button variant="danger" loading={busyId === r.id}>
+                          Confirm denial
+                        </Button>
+                        <Button type="button" variant="secondary" onClick={closeDeny}>
+                          Back
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                  {r.status === 'APPROVED' && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={busyId === r.id}
+                      disabled={!!busyId}
+                      onClick={() => cancel(r)}
+                    >
+                      Cancel (not picked up)
+                    </Button>
+                  )}
+                  {r.status === 'DENIED' && (
                     <span className="muted">Reason: {r.decisionReason}</span>
                   )}
                 </td>
@@ -201,40 +251,6 @@ function DeskRequests() {
             ))}
           </tbody>
         </table>
-      )}
-
-      {/* Deny Reason Modal / Form */}
-      {denyId && (
-        <div
-          style={{
-            marginTop: 24,
-            padding: 16,
-            border: '1px solid #fad2cf',
-            background: '#fffbfa',
-            borderRadius: 8,
-          }}
-        >
-          <h3>Deny Request</h3>
-          <form className="stack" onSubmit={handleDeny}>
-            <label>
-              Reason for denial
-              <input
-                placeholder="e.g. Item reserved for scheduled lab or missing requirements"
-                value={denyReason}
-                onChange={(e) => setDenyReason(e.target.value)}
-                required
-              />
-            </label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="submit" style={{ background: '#c5221f', color: '#fff' }}>
-                Confirm denial
-              </button>
-              <button type="button" onClick={() => setDenyId(null)}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
       )}
     </>
   );
