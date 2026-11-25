@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Item, STATUS_LABEL, StatusBadge, ItemStatus } from '@/lib/items';
+import { categoryIcon, ReqTag } from '@/lib/ui';
 
 export default function CataloguePage() {
   const { loading } = useAuth();
@@ -17,6 +18,8 @@ export default function CataloguePage() {
 
   useEffect(() => {
     api<string[]>('/items/categories').then(setCategories, () => {});
+    // Home page links here with ?category=
+    setCategory(new URLSearchParams(window.location.search).get('category') ?? '');
   }, []);
 
   useEffect(() => {
@@ -38,8 +41,10 @@ export default function CataloguePage() {
 
   return (
     <>
-      <h1>Catalogue</h1>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+      <h1>
+        Equipment catalogue <ReqTag ids="R06 R07" />
+      </h1>
+      <div className="filters">
         <input
           aria-label="Search by name"
           placeholder="Search by name"
@@ -71,30 +76,40 @@ export default function CataloguePage() {
       ) : items.length === 0 ? (
         <p className="muted">No items match.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>Category</th>
-              <th>Status</th>
-              <th>Safety briefing</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((it) => (
-              <tr key={it.id}>
-                <td>
-                  <Link href={`/items/${it.id}`}>{it.name}</Link>
-                </td>
-                <td>{it.category}</td>
-                <td>
-                  <StatusBadge status={it.status} />
-                </td>
-                <td>{it.requiresSafetyBriefing ? 'Required' : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="item-grid">
+          {items.map((it) => (
+            <li key={it.id} className="item-card">
+              <div className="item-card-top">
+                <span className="category-icon" aria-hidden="true">
+                  {categoryIcon(it.category)}
+                </span>
+                <span className="item-category">{it.category}</span>
+              </div>
+              <Link href={`/items/${it.id}`} className="item-name">
+                {it.name}
+              </Link>
+              <div className="item-tags">
+                <StatusBadge status={it.status} />
+                {it.requiresSafetyBriefing && (
+                  <span className="tag tag-warn">⚠ Safety briefing</span>
+                )}
+                <span className="tag">{it.takeHome ? '🏠 Take home' : 'Makerspace only'}</span>
+              </div>
+              <div className="item-card-foot">
+                <span className="muted">Max {it.maxBorrowDays} d</span>
+                {it.status === 'AVAILABLE' ? (
+                  <Link href={`/requests/new?itemId=${it.id}`} className="btn small">
+                    Request
+                  </Link>
+                ) : (
+                  <Link href={`/items/${it.id}`} className="btn small ghost">
+                    Details
+                  </Link>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiGet, errorMessage } from '@/lib/api';
@@ -28,7 +29,9 @@ export default function OutboxPage() {
 
   return (
     <>
-      <h1>Simulated email inbox</h1>
+      <h1>
+        Simulated email inbox <ReqTag ids="R10 R11" />
+      </h1>
       <p className="muted">
         The prototype does not send real email. Every notification is also written here, exactly as
         it would have been emailed to <strong>{user.email}</strong>.

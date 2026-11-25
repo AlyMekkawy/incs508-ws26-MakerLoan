@@ -67,6 +67,12 @@ export class RequestsService {
     if (isNaN(startDate.getTime())) {
       throw new BadRequestException('startDate is invalid.');
     }
+    // Day granularity so "today" (any time) is still allowed.
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    if (startDate < today) {
+      throw new BadRequestException('startDate cannot be in the past.');
+    }
 
     const maxMs = item.maxBorrowDays * 24 * 60 * 60 * 1000;
     const defaultEnd = new Date(startDate.getTime() + maxMs);

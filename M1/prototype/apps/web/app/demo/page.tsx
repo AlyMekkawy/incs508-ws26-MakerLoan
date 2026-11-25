@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/fines';
+import { ReqTag, resetServerClock } from '@/lib/ui';
 
 interface ClockState {
   enabled?: boolean;
@@ -40,6 +41,7 @@ export default function DemoClockPage() {
     try {
       const r = await api<ClockState>('/demo/advance-time', { method: 'POST', json: { hours } });
       setClock((c) => ({ ...c, ...r }));
+      resetServerClock();
       setLast(
         `${label}: ${r.remindersSent} reminder(s) sent, ${r.markedOverdue} loan(s) marked overdue, ${r.finesUpdated} fine(s) updated.`,
       );
@@ -52,6 +54,7 @@ export default function DemoClockPage() {
     setError('');
     try {
       await api('/demo/reset-time', { method: 'POST' });
+      resetServerClock();
       await load();
       setLast('Clock back to real time. Fines already charged keep their amount.');
     } catch (e) {
@@ -61,7 +64,9 @@ export default function DemoClockPage() {
 
   return (
     <>
-      <h1>Demo clock</h1>
+      <h1>
+        Demo clock <ReqTag ids="R11 R12 R13" />
+      </h1>
       <p className="muted">
         Moves the system clock forward so the 4-day and 12-hour reminders, overdue marking and fines
         can be shown without waiting. Checks run immediately after each step (and every minute

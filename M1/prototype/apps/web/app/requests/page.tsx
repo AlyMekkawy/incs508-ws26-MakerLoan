@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
@@ -65,7 +66,9 @@ export default function MyRequestsPage() {
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>My Requests (R08)</h1>
+        <h1>
+          My requests <ReqTag ids="R08 R10" />
+        </h1>
         <Link href="/requests/new" className="btn">
           + New request
         </Link>

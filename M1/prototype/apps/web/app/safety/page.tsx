@@ -1,5 +1,6 @@
 'use client';
 
+import { ReqTag } from '@/lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { User } from '@/lib/auth';
@@ -132,7 +133,9 @@ function SafetyManager() {
 
   return (
     <>
-      <h1>Safety Officer: Safety Training Compliance (R14)</h1>
+      <h1>
+        Safety training <ReqTag ids="R14 R15" />
+      </h1>
       <p className="muted">
         Record and verify completed safety briefings and training for equipment requiring safety
         qualification.
