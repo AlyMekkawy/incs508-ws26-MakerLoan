@@ -14,13 +14,13 @@ export class RequestsController {
     return this.requestsService.create(body, user);
   }
 
-  /** Current user's requests */
+  /** R08: the signed-in borrower's own requests */
   @Get('mine')
   mine(@CurrentUser() user: AuthUser) {
     return this.requestsService.mine(user.id);
   }
 
-  /** Loan Desk worker lists requests */
+  /** R10: Loan Desk lists requests, e.g. ?status=PENDING */
   @Roles(Role.LOAN_DESK)
   @Get()
   list(@Query('status') status?: string) {
@@ -41,9 +41,10 @@ export class RequestsController {
     return this.requestsService.deny(id, body, desk);
   }
 
-  /** Cancel a request */
+  /** R10: Loan Desk cancels an approved request nobody picked up (item back to AVAILABLE) */
+  @Roles(Role.LOAN_DESK)
   @Post(':id/cancel')
-  cancel(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    return this.requestsService.cancel(id, user);
+  cancel(@Param('id') id: string, @CurrentUser() desk: AuthUser) {
+    return this.requestsService.cancel(id, desk);
   }
 }

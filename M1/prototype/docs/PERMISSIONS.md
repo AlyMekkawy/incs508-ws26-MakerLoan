@@ -86,19 +86,19 @@ Training is recorded per item. A student must have a recorded safety training fo
 
 ## Borrow Requests (F3)
 
-| Endpoint                                      | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
-| --------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
-| `POST /requests {itemId, startDate, endDate}` |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
-| `GET /requests/mine`                          |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
-| `GET /requests?status=`                       |        |         |     ✔     |                |                 |    ✔     |
-| `POST /requests/:id/approve`                  |        |         |     ✔     |                |                 |    ✔     |
-| `POST /requests/:id/deny`                     |        |         |     ✔     |                |                 |    ✔     |
-| `POST /requests/:id/cancel`                   |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| Endpoint                                              | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| ----------------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `POST /requests {itemId, startDate, endDate}`         |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `GET /requests/mine`                                  |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `GET /requests?status=`                               |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/approve`                          |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/deny`                             |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/cancel` (approved, not picked up) |        |         |     ✔     |                |                 |    ✔     |
 
 ## Safety (F5, P4-03)
 
-| Endpoint                                       | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
-| ---------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| Endpoint                                        | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| ----------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
 | `POST /safety-trainings {universityId, itemId}` |        |         |           |       ✔        |                 |    ✔     |
 | `GET /safety-trainings?universityId=&itemId=`   |        |         |           |       ✔        |                 |    ✔     |
 
@@ -106,12 +106,11 @@ Training is recorded per item. A student must have a recorded safety training fo
 
 ## Borrow Requests (F3)
 
-| Endpoint                                       | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
-| ---------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
-| `POST /requests {itemId, startDate, endDate}`  |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
-| `GET /requests/mine`                           |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
-| `GET /requests?status=`                        |        |         |     ✔     |                |                 |    ✔     |
-| `POST /requests/:id/approve`                   |        |         |     ✔     |                |                 |    ✔     |
-| `POST /requests/:id/deny`                      |        |         |     ✔     |                |                 |    ✔     |
-| `POST /requests/:id/cancel`                    |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
-
+| Endpoint                                              | Public | Student | Loan Desk | Safety Officer | Finance Officer | IT Admin |
+| ----------------------------------------------------- | :----: | :-----: | :-------: | :------------: | :-------------: | :------: |
+| `POST /requests {itemId, startDate, endDate}`         |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `GET /requests/mine`                                  |        |    ✔    |     ✔     |       ✔        |        ✔        |    ✔     |
+| `GET /requests?status=`                               |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/approve`                          |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/deny`                             |        |         |     ✔     |                |                 |    ✔     |
+| `POST /requests/:id/cancel` (approved, not picked up) |        |         |     ✔     |                |                 |    ✔     |

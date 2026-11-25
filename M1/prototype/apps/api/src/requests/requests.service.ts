@@ -195,17 +195,12 @@ export class RequestsService {
   }
 
   /**
-   * R10: Loan Desk approves a borrow request. Item becomes RESERVED.
-   * Borrower receives in-app notification and simulated email.
+   * R10: Loan Desk approves a PENDING request. Item becomes RESERVED, request APPROVED.
+   * Decisions are final: an already decided request returns 409. Both steps are atomic, so two
+   * desk workers cannot approve the same request or reserve the same item twice.
    */
   async approve(id: string, desk: AuthUser) {
-    if (!isValidObjectId(id)) throw new BadRequestException('Invalid requestId.');
-    const req = await this.requests.findById(id);
-    if (!req) throw new NotFoundException(`Request ${id} not found.`);
-    if (req.status !== RequestStatus.PENDING) {
-      throw new ConflictException(`Request is already ${req.status.toLowerCase()}.`);
-    }
-
+    const req = await this.findPending(id);
     const item = await this.itemsService.findDoc(String(req.itemId));
     if (item.status !== ItemStatus.AVAILABLE) {
       throw new ConflictException(
@@ -213,76 +208,108 @@ export class RequestsService {
       );
     }
 
-    // Atomically set item status to RESERVED
-    await this.itemsService.setStatus(item.id, ItemStatus.RESERVED, [ItemStatus.AVAILABLE]);
+    try {
+      await this.itemsService.setStatus(item.id, ItemStatus.RESERVED, [ItemStatus.AVAILABLE]);
+    } catch (e) {
+      if (e instanceof ConflictException) {
+        throw new ConflictException(`${item.name} is no longer available.`);
+      }
+      throw e;
+    }
 
-    req.status = RequestStatus.APPROVED;
-    req.decidedById = new Types.ObjectId(desk.id);
-    await req.save();
+    const approved = await this.requests.findOneAndUpdate(
+      { _id: req._id, status: RequestStatus.PENDING },
+      { status: RequestStatus.APPROVED, decidedById: new Types.ObjectId(desk.id) },
+      { new: true },
+    );
+    if (!approved) {
+      // Someone else decided it in the meantime: undo the reservation.
+      await this.itemsService.setStatus(item.id, ItemStatus.AVAILABLE, [ItemStatus.RESERVED]);
+      throw await this.alreadyDecided(id);
+    }
 
     await this.notifications.send(
-      req.userId,
+      approved.userId,
       NotificationType.REQUEST_APPROVED,
       `Your borrow request for ${item.name} was approved. You may collect it from the Loan Desk.`,
     );
-
-    return (await this.present([req]))[0];
+    return (await this.present([approved]))[0];
   }
 
   /**
-   * R10: Loan Desk denies a borrow request. Item stays AVAILABLE.
-   * Borrower receives in-app notification and simulated email with decision reason.
+   * R10: Loan Desk denies a PENDING request with a reason. Item stays as it is.
+   * The borrower is notified with the reason.
    */
   async deny(id: string, body: DenyRequestBody, desk: AuthUser) {
-    if (!isValidObjectId(id)) throw new BadRequestException('Invalid requestId.');
-    const req = await this.requests.findById(id);
-    if (!req) throw new NotFoundException(`Request ${id} not found.`);
-    if (req.status !== RequestStatus.PENDING) {
-      throw new ConflictException(`Request is already ${req.status.toLowerCase()}.`);
-    }
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+    if (!reason) throw new BadRequestException('A reason is required to deny a request.');
+    const req = await this.findPending(id);
 
-    const reason = body?.reason?.trim() || 'No reason provided';
-    req.status = RequestStatus.DENIED;
-    req.decidedById = new Types.ObjectId(desk.id);
-    req.decisionReason = reason;
-    await req.save();
+    const denied = await this.requests.findOneAndUpdate(
+      { _id: req._id, status: RequestStatus.PENDING },
+      {
+        status: RequestStatus.DENIED,
+        decidedById: new Types.ObjectId(desk.id),
+        decisionReason: reason,
+      },
+      { new: true },
+    );
+    if (!denied) throw await this.alreadyDecided(id);
 
-    const item = await this.itemsService.findDoc(String(req.itemId));
+    const item = await this.itemsService.findDoc(String(denied.itemId));
     await this.notifications.send(
-      req.userId,
+      denied.userId,
       NotificationType.REQUEST_DENIED,
       `Your borrow request for ${item.name} was denied: ${reason}`,
     );
-
-    return (await this.present([req]))[0];
+    return (await this.present([denied]))[0];
   }
 
   /**
-   * POST /requests/:id/cancel: Requester or Loan Desk cancels a request.
+   * POST /requests/:id/cancel (Loan Desk): cancels an APPROVED request nobody picked up and
+   * returns the item from RESERVED to AVAILABLE. There is no automatic expiry (team decision).
    */
-  async cancel(id: string, user: AuthUser) {
+  async cancel(id: string, desk: AuthUser) {
+    if (!isValidObjectId(id)) throw new BadRequestException('Invalid requestId.');
+    const cancelled = await this.requests.findOneAndUpdate(
+      { _id: id, status: RequestStatus.APPROVED },
+      { status: RequestStatus.CANCELLED, decidedById: new Types.ObjectId(desk.id) },
+      { new: true },
+    );
+    if (!cancelled) {
+      const req = await this.requests.findById(id);
+      if (!req) throw new NotFoundException(`Request ${id} not found.`);
+      throw new ConflictException(
+        `Only an approved request that was not picked up can be cancelled; this request is ` +
+          `${req.status.toLowerCase()}.`,
+      );
+    }
+
+    const item = await this.itemsService.findDoc(String(cancelled.itemId));
+    if (item.status === ItemStatus.RESERVED) {
+      await this.itemsService.setStatus(item.id, ItemStatus.AVAILABLE, [ItemStatus.RESERVED]);
+    }
+    await this.notifications.send(
+      cancelled.userId,
+      NotificationType.REQUEST_CANCELLED,
+      `Your approved request for ${item.name} was cancelled by the Loan Desk because it was not ` +
+        `picked up. You can request it again.`,
+    );
+    return (await this.present([cancelled]))[0];
+  }
+
+  private async findPending(id: string) {
     if (!isValidObjectId(id)) throw new BadRequestException('Invalid requestId.');
     const req = await this.requests.findById(id);
     if (!req) throw new NotFoundException(`Request ${id} not found.`);
+    if (req.status !== RequestStatus.PENDING) throw await this.alreadyDecided(id);
+    return req;
+  }
 
-    // If caller is not owner and not Loan Desk / Admin
-    if (String(req.userId) !== user.id && user.role !== 'LOAN_DESK' && user.role !== 'IT_ADMIN') {
-      throw new ForbiddenException('You cannot cancel someone else’s request.');
-    }
-
-    if (req.status === RequestStatus.CANCELLED || req.status === RequestStatus.FULFILLED) {
-      throw new ConflictException(`Request is already ${req.status.toLowerCase()}.`);
-    }
-
-    if (req.status === RequestStatus.APPROVED) {
-      // Revert item from RESERVED to AVAILABLE
-      await this.itemsService.setStatus(String(req.itemId), ItemStatus.AVAILABLE);
-    }
-
-    req.status = RequestStatus.CANCELLED;
-    await req.save();
-
-    return (await this.present([req]))[0];
+  private async alreadyDecided(id: string) {
+    const req = await this.requests.findById(id, 'status');
+    const status = req?.status.toLowerCase() ?? 'decided';
+    return new ConflictException(`Request is already ${status}. Decisions are final.`);
   }
 
   private async present(requests: BorrowRequestDoc[]) {
