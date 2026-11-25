@@ -1,6 +1,6 @@
 'use client';
 
-import { ReqTag } from '@/lib/ui';
+import { ReqTag, useServerToday } from '@/lib/ui';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -12,7 +12,6 @@ import { Button, SelectField, TextField, useToast } from '@/components/ui';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Dates are handled as YYYY-MM-DD (UTC), the same way the API reads them. */
-const todayIso = () => new Date().toISOString().slice(0, 10);
 const addDays = (iso: string, days: number) =>
   new Date(Date.parse(iso) + days * DAY_MS).toISOString().slice(0, 10);
 const daysBetween = (from: string, to: string) =>
@@ -51,7 +50,9 @@ function NewRequestPage() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [itemId, setItemId] = useState(itemIdParam ?? '');
-  const [startDate, setStartDate] = useState(todayIso());
+  // "Today" follows the API's demo clock, so the default start is not rejected after a time skip.
+  const today = useServerToday();
+  const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -69,6 +70,10 @@ function NewRequestPage() {
     );
   }, [itemIdParam]);
 
+  useEffect(() => {
+    setStartDate((s) => (s < today ? today : s));
+  }, [today]);
+
   const item = items?.find((i) => i.id === itemId);
   const latestEnd = item && startDate ? addDays(startDate, item.maxBorrowDays) : '';
 
@@ -83,7 +88,7 @@ function NewRequestPage() {
     if (item && item.status !== 'AVAILABLE') {
       e.item = `${item.name} is not available (currently ${item.status.toLowerCase()}).`;
     }
-    if (startDate && startDate < todayIso()) e.start = 'The start date cannot be in the past.';
+    if (startDate && startDate < today) e.start = 'The start date cannot be in the past.';
     if (startDate && endDate) {
       const days = daysBetween(startDate, endDate);
       if (days <= 0) e.end = 'The end date must be after the start date.';
@@ -94,7 +99,7 @@ function NewRequestPage() {
       }
     }
     return e;
-  }, [item, startDate, endDate]);
+  }, [item, startDate, endDate, today]);
 
   const shown: Errors = { ...liveErrors, ...errors };
   const period = startDate && endDate ? daysBetween(startDate, endDate) : 0;
@@ -204,7 +209,7 @@ function NewRequestPage() {
           type="date"
           name="startDate"
           value={startDate}
-          min={todayIso()}
+          min={today}
           onChange={(e) => {
             setStartDate(e.target.value);
             clearServerErrors();

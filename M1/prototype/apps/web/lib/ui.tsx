@@ -40,6 +40,15 @@ function serverOffset() {
 /** Call after the demo clock moves so countdowns pick up the new time. */
 export const resetServerClock = () => (offsetPromise = null);
 
+/** Today's date (YYYY-MM-DD, UTC) on the API's clock; starts with the browser's date until the API answers. */
+export function useServerToday() {
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    serverOffset().then(setOffset);
+  }, []);
+  return new Date(Date.now() + offset).toISOString().slice(0, 10);
+}
+
 const HOUR = 3_600_000;
 
 /** "Due in 3 days" / "Due in 5 h" / "Overdue 2 days". Late days round up, like the fine rule (any started day counts). */

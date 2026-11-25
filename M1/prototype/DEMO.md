@@ -40,6 +40,8 @@ npm run dev
    - Sign up a test student with university ID `S1099`, name `Test User`, email `test@uni.example`, password `password123`.
    - Successfully created with default role `STUDENT`.
 
+_Tip: every page heading carries small `R..` tags showing which requirement it demonstrates. Use **R-tags on/off** in the top bar to hide them._
+
 2. **R02 – University ID recorded on session:**
    - Log in as `S1001`.
    - Point to the top bar header: university ID `S1001` is displayed across all pages.
@@ -106,11 +108,12 @@ npm run dev
 ### Phase 4: Overdue Handling, Reminders & Fines (F4: R11–R13)
 
 11. **R11 – Return reminders at 4 days and 12 hours:**
-    - Log in as `T2001` (Loan Desk). Check out an item (e.g. _Precision Screwdriver Set_, 7 days) to `S1001`.
+    - Log in as `T2001` (Loan Desk). Check out _Precision Screwdriver Set_ (7 days) to `S1099`, the user created in step 1.
+      _Use `S1099`, not `S1001`: this loan goes overdue in step 12, and the resulting fine would block Sara from the safety requests in steps 14–16._
     - Open `/demo` (Demo clock).
     - Advance time to 4 days before deadline (+72 hours) → scheduler triggers the 4-day reminder.
     - Advance time to 12 hours before deadline (+84 hours) → scheduler triggers the 12-hour reminder.
-    - Check `/notifications` and `/outbox` for `S1001` to view both reminders.
+    - Log in as `S1099` and check `/notifications` and `/outbox` to view both reminders. On `/fines`, S1099 now sees a "Due in …" countdown.
 
 12. **R12 & R13 – Overdue marking and fine calculation:**
     - On `/demo`, advance time past the deadline (+24 hours).
@@ -122,7 +125,7 @@ npm run dev
     - Open `/fines`: see the red blocked banner stating new borrow requests are blocked.
     - Try to submit a new request on `/requests/new`: request is rejected with a 403 error explaining the unpaid fine.
     - Log in as `T2003` (Finance Officer). Open `/finance/fines`.
-    - Click **Record payment** for `S1002` (amount: 150 EGP, currency: EGP).
+    - Click **Record payment** for `S1002`, entering the amount shown (it has grown with the clock skips above, e.g. 550 EGP), currency `EGP`.
     - Log back in as `S1002`: the blocked banner disappears and borrow requests are unblocked immediately.
 
 ---
@@ -171,8 +174,8 @@ npm test
 Expected output:
 
 ```
-Test Suites: 19 passed, 19 total
-Tests:       96 passed, 96 total
+Test Suites: 21 passed, 21 total
+Tests:       115 passed, 115 total
 ```
 
 All 15 requirements (R01–R15) are fully verified across the UI, API, and automated test suite.
