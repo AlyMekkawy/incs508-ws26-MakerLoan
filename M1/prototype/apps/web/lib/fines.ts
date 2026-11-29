@@ -7,8 +7,6 @@ export interface Fine {
   lateDays: number;
   paid: boolean;
   paidAt?: string;
-  paidAmount?: number;
-  paidCurrency?: string;
   itemName?: string;
   dueAt?: string;
   returnedAt?: string;

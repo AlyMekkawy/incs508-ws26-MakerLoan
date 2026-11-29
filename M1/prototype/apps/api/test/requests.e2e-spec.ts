@@ -2,6 +2,9 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { closeApp, createApp, tokenFor } from './helpers';
 
+const day = (offset: number) =>
+  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
 describe('Borrow Requests API (R08, R10)', () => {
   let app: INestApplication;
   let studentToken: string;
@@ -22,11 +25,26 @@ describe('Borrow Requests API (R08, R10)', () => {
 
   const http = () => request(app.getHttpServer());
 
+  it.each([
+    {},
+    { startDate: day(0) },
+    { endDate: day(1) },
+    { startDate: new Date().toISOString(), endDate: day(1) },
+    { startDate: day(0), endDate: new Date().toISOString() },
+  ])('rejects a missing or non-calendar borrow period %j', async (period) => {
+    const response = await http()
+      .post('/requests')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ itemId: availableItem.id, ...period })
+      .expect(400);
+    expect(response.body.code).toBe('INVALID_DATES');
+  });
+
   it('R08: lets a borrower request an available item for a period not exceeding maxBorrowDays', async () => {
     const res = await http()
       .post('/requests')
       .set('Authorization', `Bearer ${studentToken}`)
-      .send({ itemId: availableItem.id });
+      .send({ itemId: availableItem.id, startDate: day(0), endDate: day(1) });
 
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('PENDING');
@@ -35,26 +53,24 @@ describe('Borrow Requests API (R08, R10)', () => {
   });
 
   it('R08: rejects a request exceeding maxBorrowDays with 400', async () => {
-    const startDate = new Date();
-    // Exceed maxBorrowDays (14 days for Arduino)
-    const tooLong = new Date(startDate.getTime() + 20 * 24 * 60 * 60 * 1000);
-
-    const res = await http().post('/requests').set('Authorization', `Bearer ${studentToken}`).send({
-      itemId: availableItem.id,
-      startDate: startDate.toISOString(),
-      endDate: tooLong.toISOString(),
-    });
+    const res = await http()
+      .post('/requests')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        itemId: availableItem.id,
+        startDate: day(0),
+        endDate: day(20),
+      });
 
     expect(res.status).toBe(400);
     expect(res.body.message).toMatch(/exceeds the maximum borrow period/i);
   });
 
   it('R08: rejects a request whose start date is in the past with 400', async () => {
-    const yesterday = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
     const res = await http()
       .post('/requests')
       .set('Authorization', `Bearer ${studentToken}`)
-      .send({ itemId: availableItem.id, startDate: yesterday.toISOString() });
+      .send({ itemId: availableItem.id, startDate: day(-2), endDate: day(1) });
 
     expect(res.status).toBe(400);
     expect(res.body.message).toMatch(/cannot be in the past/i);
@@ -65,7 +81,7 @@ describe('Borrow Requests API (R08, R10)', () => {
     const reqRes = await http()
       .post('/requests')
       .set('Authorization', `Bearer ${studentToken}`)
-      .send({ itemId: availableItem.id });
+      .send({ itemId: availableItem.id, startDate: day(0), endDate: day(1) });
     const requestId = reqRes.body.id;
 
     // 2. Approve
@@ -92,7 +108,7 @@ describe('Borrow Requests API (R08, R10)', () => {
     const reqRes = await http()
       .post('/requests')
       .set('Authorization', `Bearer ${studentToken}`)
-      .send({ itemId: caliper.id });
+      .send({ itemId: caliper.id, startDate: day(0), endDate: day(1) });
     const requestId = reqRes.body.id;
 
     // Deny with reason

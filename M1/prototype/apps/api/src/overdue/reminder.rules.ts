@@ -38,6 +38,6 @@ export function remindersDue(loan: ReminderLoan, now: Date): Reminder[] {
   const sent = loan.remindersSent ?? [];
   return (Object.keys(REMINDER_OFFSETS_MS) as Reminder[]).filter((r) => {
     const sendAt = due - REMINDER_OFFSETS_MS[r];
-    return !sent.includes(r) && t >= sendAt && loan.checkedOutAt.getTime() < sendAt;
+    return !sent.includes(r) && t >= sendAt && loan.checkedOutAt.getTime() <= sendAt;
   });
 }

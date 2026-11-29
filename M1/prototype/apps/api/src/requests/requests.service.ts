@@ -20,8 +20,8 @@ import type { AuthUser } from '../auth/auth.service';
 
 export interface CreateRequestBody {
   itemId?: string;
-  startDate?: string | Date;
-  endDate?: string | Date;
+  startDate?: string;
+  endDate?: string;
 }
 
 /** Distinct rejection codes for POST /requests, returned as `code` next to `message`. */
@@ -37,9 +37,22 @@ export const RequestRejection = {
 export type RequestRejectionCode = (typeof RequestRejection)[keyof typeof RequestRejection];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function startOfUtcDay(d: Date) {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+function parseDateInput(value: unknown): Date | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!DATE_ONLY_RE.test(trimmed)) return null;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+  if (parsed.toISOString().slice(0, 10) !== trimmed) {
+    return null;
+  }
+  return parsed;
 }
 
 /** Throws an HTTP error with body { statusCode, code, message } so UI and tests can tell reasons apart. */
@@ -66,13 +79,6 @@ export class RequestsService {
 
   /**
    * R02, R08, R12, R15: Borrower requests an available item.
-   * Every rejection carries a distinct `code` (see RequestRejection) and a plain message:
-   * - FINE_BLOCKED: borrower has an unpaid fine (R12).
-   * - ITEM_UNAVAILABLE: item is not AVAILABLE (R08).
-   * - START_IN_PAST: start date is before today (R08).
-   * - PERIOD_TOO_LONG: endDate - startDate > maxBorrowDays (R08).
-   * - SAFETY_TRAINING_REQUIRED: item needs a briefing and the user has no training (R15).
-   * The requester's university ID is stored on the request (R02).
    */
   async create(body: CreateRequestBody, user: AuthUser) {
     // R12: Fines block check (keeps FinesService's message, adds the code)
@@ -85,7 +91,7 @@ export class RequestsService {
       throw e;
     }
 
-    if (!body?.itemId || !isValidObjectId(body.itemId)) {
+    if (typeof body?.itemId !== 'string' || !isValidObjectId(body.itemId)) {
       reject(
         HttpStatus.BAD_REQUEST,
         RequestRejection.INVALID_ITEM,
@@ -104,14 +110,14 @@ export class RequestsService {
     }
 
     const now = this.clock.now();
-    const startDate = body.startDate ? new Date(body.startDate) : now;
-    if (isNaN(startDate.getTime())) {
+    const startDate = parseDateInput(body.startDate);
+    if (!startDate) {
       reject(HttpStatus.BAD_REQUEST, RequestRejection.INVALID_DATES, 'startDate is invalid.');
     }
 
     const maxMs = item.maxBorrowDays * DAY_MS;
-    const endDate = body.endDate ? new Date(body.endDate) : new Date(startDate.getTime() + maxMs);
-    if (isNaN(endDate.getTime())) {
+    const endDate = parseDateInput(body.endDate);
+    if (!endDate) {
       reject(HttpStatus.BAD_REQUEST, RequestRejection.INVALID_DATES, 'endDate is invalid.');
     }
     if (endDate <= startDate) {
@@ -171,6 +177,7 @@ export class RequestsService {
    * GET /requests/mine: Current user's requests.
    */
   async mine(userId: string) {
+    await this.itemsService.releaseExpiredReservations();
     const list = await this.requests
       .find({ userId: new Types.ObjectId(userId) })
       .sort({ createdAt: -1 });
@@ -180,15 +187,21 @@ export class RequestsService {
   /**
    * GET /requests?status=: Loan Desk list of requests.
    */
-  async list(query?: { status?: string }) {
+  async list(query?: { status?: unknown }) {
+    await this.itemsService.releaseExpiredReservations();
     const filter: Record<string, unknown> = {};
-    if (query?.status) {
-      if (!(Object.values(RequestStatus) as string[]).includes(query.status)) {
-        throw new BadRequestException(
-          `status must be one of ${Object.values(RequestStatus).join(', ')}.`,
-        );
+    if (query?.status !== undefined) {
+      if (typeof query.status !== 'string') {
+        throw new BadRequestException('status must be a string.');
       }
-      filter.status = query.status;
+      if (query.status) {
+        if (!(Object.values(RequestStatus) as string[]).includes(query.status)) {
+          throw new BadRequestException(
+            `status must be one of ${Object.values(RequestStatus).join(', ')}.`,
+          );
+        }
+        filter.status = query.status;
+      }
     }
     const list = await this.requests.find(filter).sort({ createdAt: -1 });
     return this.present(list);
@@ -196,11 +209,12 @@ export class RequestsService {
 
   /**
    * R10: Loan Desk approves a PENDING request. Item becomes RESERVED, request APPROVED.
-   * Decisions are final: an already decided request returns 409. Both steps are atomic, so two
-   * desk workers cannot approve the same request or reserve the same item twice.
    */
   async approve(id: string, desk: AuthUser) {
     const req = await this.findPending(id);
+    if (req.endDate <= this.clock.now()) {
+      throw new ConflictException('The requested borrowing period has ended.');
+    }
     const item = await this.itemsService.findDoc(String(req.itemId));
     if (item.status !== ItemStatus.AVAILABLE) {
       throw new ConflictException(
@@ -223,7 +237,6 @@ export class RequestsService {
       { new: true },
     );
     if (!approved) {
-      // Someone else decided it in the meantime: undo the reservation.
       await this.itemsService.setStatus(item.id, ItemStatus.AVAILABLE, [ItemStatus.RESERVED]);
       throw await this.alreadyDecided(id);
     }
@@ -238,7 +251,6 @@ export class RequestsService {
 
   /**
    * R10: Loan Desk denies a PENDING request with a reason. Item stays as it is.
-   * The borrower is notified with the reason.
    */
   async deny(id: string, body: DenyRequestBody, desk: AuthUser) {
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
@@ -263,39 +275,6 @@ export class RequestsService {
       `Your borrow request for ${item.name} was denied: ${reason}`,
     );
     return (await this.present([denied]))[0];
-  }
-
-  /**
-   * POST /requests/:id/cancel (Loan Desk): cancels an APPROVED request nobody picked up and
-   * returns the item from RESERVED to AVAILABLE. There is no automatic expiry (team decision).
-   */
-  async cancel(id: string, desk: AuthUser) {
-    if (!isValidObjectId(id)) throw new BadRequestException('Invalid requestId.');
-    const cancelled = await this.requests.findOneAndUpdate(
-      { _id: id, status: RequestStatus.APPROVED },
-      { status: RequestStatus.CANCELLED, decidedById: new Types.ObjectId(desk.id) },
-      { new: true },
-    );
-    if (!cancelled) {
-      const req = await this.requests.findById(id);
-      if (!req) throw new NotFoundException(`Request ${id} not found.`);
-      throw new ConflictException(
-        `Only an approved request that was not picked up can be cancelled; this request is ` +
-          `${req.status.toLowerCase()}.`,
-      );
-    }
-
-    const item = await this.itemsService.findDoc(String(cancelled.itemId));
-    if (item.status === ItemStatus.RESERVED) {
-      await this.itemsService.setStatus(item.id, ItemStatus.AVAILABLE, [ItemStatus.RESERVED]);
-    }
-    await this.notifications.send(
-      cancelled.userId,
-      NotificationType.REQUEST_CANCELLED,
-      `Your approved request for ${item.name} was cancelled by the Loan Desk because it was not ` +
-        `picked up. You can request it again.`,
-    );
-    return (await this.present([cancelled]))[0];
   }
 
   private async findPending(id: string) {

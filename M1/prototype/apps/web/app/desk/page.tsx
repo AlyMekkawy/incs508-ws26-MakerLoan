@@ -1,6 +1,6 @@
 'use client';
 
-import { ReqTag, DueBadge } from '@/lib/ui';
+import { ReqTag, DueBadge, useServerOffset } from '@/lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Item } from '@/lib/items';
@@ -30,7 +30,9 @@ function Desk() {
   const [items, setItems] = useState<Item[]>([]);
   const [fineByLoan, setFineByLoan] = useState<Record<string, Fine>>({});
   const [search, setSearch] = useState('');
+  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const offset = useServerOffset();
 
   const refresh = useCallback(async () => {
     const [all, its, fines] = await Promise.all([
@@ -48,12 +50,15 @@ function Desk() {
   }, [refresh]);
 
   async function run(action: () => Promise<string>) {
+    setBusy(true);
     setMsg(null);
     try {
       setMsg({ ok: true, text: await action() });
       await refresh();
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -78,7 +83,7 @@ function Desk() {
     });
   }
 
-  const now = Date.now();
+  const now = Date.now() + (offset ?? 0);
   const s = search.trim().toLowerCase();
   const shown = loans.filter(
     (l) =>
@@ -103,11 +108,11 @@ function Desk() {
       <form className="stack" onSubmit={onCheckout}>
         <label>
           Borrower university ID
-          <input name="borrowerUniversityId" required />
+          <input name="borrowerUniversityId" required disabled={busy} />
         </label>
         <label>
           Item
-          <select name="itemId" required defaultValue="">
+          <select name="itemId" required defaultValue="" disabled={busy}>
             <option value="" disabled>
               Choose an item
             </option>
@@ -118,7 +123,7 @@ function Desk() {
             ))}
           </select>
         </label>
-        <button>Check out</button>
+        <button disabled={busy}>{busy ? 'Working…' : 'Check out'}</button>
       </form>
 
       <h2>Active loans</h2>
@@ -157,8 +162,9 @@ function Desk() {
                     )}
                   </td>
                   <td>
-                    {/* Return is per loan row: the desk finds the loan, then records it */}
-                    <button onClick={() => onReturn(l)}>Record return</button>
+                    <button disabled={busy} onClick={() => onReturn(l)}>
+                      Record return
+                    </button>
                   </td>
                 </tr>
               );

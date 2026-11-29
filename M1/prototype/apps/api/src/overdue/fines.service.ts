@@ -14,12 +14,6 @@ import { calculateFine, countLateDays } from '../fines/fine.calculator';
 import { formatDue, Notifier, NotificationType } from './notifier';
 import type { FinesHook } from '../loans/loans.service';
 
-export interface PayBody {
-  amount?: unknown;
-  currency?: unknown;
-  date?: unknown;
-}
-
 export interface FineQuery {
   borrowerId?: string;
   borrowerUniversityId?: string;
@@ -28,7 +22,6 @@ export interface FineQuery {
 
 /**
  * R12 + R13: overdue marking, fines and the request block.
- * Other members call isBlocked / assertCanRequest (P3-01) and onReturn (LoansService, via FINES_SERVICE).
  */
 @Injectable()
 export class FinesService implements FinesHook {
@@ -48,8 +41,9 @@ export class FinesService implements FinesHook {
     return !!(await this.fines.exists({ borrowerId: userId, paidAt: null }));
   }
 
-  /** For POST /requests (P3-01): throws 403 with a clear message if the borrower is blocked. */
+  /** For POST /requests: evaluates any newly overdue loans, then throws 403 if blocked. */
   async assertCanRequest(userId: string | Types.ObjectId) {
+    await this.syncOverdue();
     const unpaid = await this.fines.find({ borrowerId: userId, paidAt: null }, 'amountEgp');
     if (!unpaid.length) return;
     const total = unpaid.reduce((sum, f) => sum + f.amountEgp, 0);
@@ -60,6 +54,12 @@ export class FinesService implements FinesHook {
   }
 
   // ---- R12 + R13: scheduler steps --------------------------------------------------------
+
+  private async syncOverdue() {
+    const now = this.clock.now();
+    await this.markOverdue(now);
+    await this.refreshFines(now);
+  }
 
   /** Flips unreturned loans past dueAt from ACTIVE to OVERDUE and tells the borrower. */
   async markOverdue(now: Date): Promise<number> {
@@ -106,23 +106,27 @@ export class FinesService implements FinesHook {
     const lateDays = countLateDays(loan.dueAt, at);
     if (lateDays === 0) return false;
     const amountEgp = calculateFine(loan.dueAt, at);
-    const existing = await this.fines.findOne({ loanId: loan._id });
-    if (existing?.paidAt) return false; // payment recorded: the amount is settled
-    if (existing && existing.amountEgp === amountEgp && existing.lateDays === lateDays) {
-      return false;
-    }
-    await this.fines.updateOne(
+    const inserted = await this.fines.updateOne(
       { loanId: loan._id },
-      { $set: { amountEgp, lateDays }, $setOnInsert: { borrowerId: loan.borrowerId } },
+      { $setOnInsert: { borrowerId: loan.borrowerId, amountEgp, lateDays } },
       { upsert: true },
     );
-    return true;
+    if (inserted.upsertedCount) return true;
+
+    // Evaluate payment and the previous amount at write time so overlapping checks
+    // cannot reduce the fine or change an amount that Finance has already settled.
+    const updated = await this.fines.updateOne(
+      { loanId: loan._id, paidAt: null, lateDays: { $lt: lateDays } },
+      { $set: { amountEgp, lateDays } },
+    );
+    return updated.modifiedCount === 1;
   }
 
   // ---- API -------------------------------------------------------------------------------
 
   /** GET /fines/mine */
   async mine(userId: string) {
+    await this.syncOverdue();
     const fines = await this.fines.find({ borrowerId: userId });
     return this.present(fines);
   }
@@ -130,53 +134,48 @@ export class FinesService implements FinesHook {
   /** GET /fines?borrowerId=&borrowerUniversityId=&status=unpaid|paid (Finance Officer, Loan Desk) */
   async list(query: FineQuery) {
     const filter: Record<string, unknown> = {};
-    if (query.borrowerId) {
-      if (!isValidObjectId(query.borrowerId)) throw new BadRequestException('Invalid borrowerId.');
-      filter.borrowerId = query.borrowerId;
+    if (query?.borrowerId !== undefined) {
+      if (typeof query.borrowerId !== 'string') {
+        throw new BadRequestException('borrowerId must be a string.');
+      }
+      if (query.borrowerId) {
+        if (!isValidObjectId(query.borrowerId))
+          throw new BadRequestException('Invalid borrowerId.');
+        filter.borrowerId = query.borrowerId;
+      }
     }
-    if (query.borrowerUniversityId) {
-      const user = await this.users.findOne({
-        universityId: query.borrowerUniversityId.trim().toUpperCase(),
-      });
-      if (!user) return [];
-      filter.borrowerId = user._id;
+    if (query?.borrowerUniversityId !== undefined) {
+      if (typeof query.borrowerUniversityId !== 'string') {
+        throw new BadRequestException('borrowerUniversityId must be a string.');
+      }
+      const trimmed = query.borrowerUniversityId.trim().toUpperCase();
+      if (trimmed) {
+        const user = await this.users.findOne({ universityId: trimmed });
+        if (!user) return [];
+        filter.borrowerId = user._id;
+      }
     }
-    if (query.status === 'unpaid') filter.paidAt = null;
-    else if (query.status === 'paid') filter.paidAt = { $ne: null };
-    else if (query.status) throw new BadRequestException('status must be unpaid or paid.');
+    if (query?.status !== undefined) {
+      if (typeof query.status !== 'string') {
+        throw new BadRequestException('status must be a string.');
+      }
+      if (query.status === 'unpaid') filter.paidAt = null;
+      else if (query.status === 'paid') filter.paidAt = { $ne: null };
+      else if (query.status) throw new BadRequestException('status must be unpaid or paid.');
+    }
     return this.present(await this.fines.find(filter));
   }
 
-  /** POST /fines/:id/pay — records the payment and lifts the block at once (Finance Officer). */
-  async pay(id: string, body: PayBody) {
+  /** POST /fines/:id/pay — records that the fine payment was received and lifts the block (R12). */
+  async pay(id: string) {
     const fine = isValidObjectId(id) ? await this.fines.findById(id) : null;
     if (!fine) throw new NotFoundException(`Fine ${id} not found.`);
 
-    const amount = Number(body?.amount);
-    if (
-      body?.amount === undefined ||
-      body?.amount === '' ||
-      !Number.isFinite(amount) ||
-      amount <= 0
-    ) {
-      throw new BadRequestException('amount must be a number greater than 0.');
-    }
-    const currency = typeof body?.currency === 'string' ? body.currency.trim().toUpperCase() : '';
-    if (!/^[A-Z]{3}$/.test(currency)) {
-      throw new BadRequestException('currency must be a 3-letter code, e.g. EGP.');
-    }
-    const date = typeof body?.date === 'string' ? new Date(body.date) : null;
-    if (!date || Number.isNaN(date.getTime())) {
-      throw new BadRequestException('date must be a valid date, e.g. 2026-11-28.');
-    }
-    if (date.getTime() > this.clock.now().getTime() + 60_000) {
-      throw new BadRequestException('date cannot be in the future.');
-    }
-
+    const paidAt = this.clock.now();
     // Atomic: two Finance Officers cannot record the same payment twice.
     const paid = await this.fines.findOneAndUpdate(
       { _id: fine._id, paidAt: null },
-      { paidAt: date, paidAmount: amount, paidCurrency: currency },
+      { paidAt },
       { new: true },
     );
     if (!paid) throw new ConflictException('A payment is already recorded for this fine.');
@@ -184,7 +183,7 @@ export class FinesService implements FinesHook {
     await this.notifier.send(
       paid.borrowerId,
       NotificationType.FINE_PAID,
-      `Your payment of ${amount} ${currency} for the overdue fine was recorded. ` +
+      `Your overdue fine payment of ${paid.amountEgp} EGP was recorded. ` +
         ((await this.isBlocked(paid.borrowerId))
           ? 'You still have other unpaid fines.'
           : 'You can make new borrow requests again.'),
@@ -208,7 +207,12 @@ export class FinesService implements FinesHook {
         const loan = loanById.get(String(f.loanId));
         const user = userById.get(String(f.borrowerId));
         return {
-          ...f.toJSON(),
+          id: String(f._id),
+          loanId: f.loanId,
+          borrowerId: f.borrowerId,
+          amountEgp: f.amountEgp,
+          lateDays: f.lateDays,
+          paidAt: f.paidAt,
           paid: !!f.paidAt,
           itemName: loan ? itemName.get(String(loan.itemId)) : undefined,
           dueAt: loan?.dueAt,

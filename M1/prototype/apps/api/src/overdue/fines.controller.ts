@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { CurrentUser, Roles } from '../auth/decorators';
 import { AuthUser } from '../auth/auth.service';
 import { Role } from '../database/enums';
-import { FineQuery, FinesService, PayBody } from './fines.service';
+import { FineQuery, FinesService } from './fines.service';
 
 @Controller('fines')
 export class FinesController {
@@ -25,7 +25,7 @@ export class FinesController {
   @Roles(Role.FINANCE_OFFICER)
   @Post(':id/pay')
   @HttpCode(200)
-  pay(@Param('id') id: string, @Body() body: PayBody) {
-    return this.fines.pay(id, body);
+  pay(@Param('id') id: string) {
+    return this.fines.pay(id);
   }
 }

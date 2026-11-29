@@ -23,7 +23,7 @@ export class RequestsController {
   /** R10: Loan Desk lists requests, e.g. ?status=PENDING */
   @Roles(Role.LOAN_DESK)
   @Get()
-  list(@Query('status') status?: string) {
+  list(@Query('status') status?: unknown) {
     return this.requestsService.list({ status });
   }
 
@@ -39,12 +39,5 @@ export class RequestsController {
   @Post(':id/deny')
   deny(@Param('id') id: string, @Body() body: DenyRequestBody, @CurrentUser() desk: AuthUser) {
     return this.requestsService.deny(id, body, desk);
-  }
-
-  /** R10: Loan Desk cancels an approved request nobody picked up (item back to AVAILABLE) */
-  @Roles(Role.LOAN_DESK)
-  @Post(':id/cancel')
-  cancel(@Param('id') id: string, @CurrentUser() desk: AuthUser) {
-    return this.requestsService.cancel(id, desk);
   }
 }

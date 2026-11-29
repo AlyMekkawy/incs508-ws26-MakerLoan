@@ -25,23 +25,23 @@ export const DEMO_USERS = [
   { universityId: 'T2005', idType: IdType.STAFF_ID, name: 'Tarek Staff', role: Role.STUDENT },
 ];
 
-// [name, category, requiresSafetyBriefing, maxBorrowDays, takeHome]
-const ITEMS: [string, string, boolean, number, boolean][] = [
-  ['Laser Cutter 60W', 'Fabrication', true, 1, false],
-  ['3D Printer Prusa MK4', 'Fabrication', true, 3, false],
-  ['CNC Router', 'Fabrication', true, 1, false],
-  ['Soldering Station', 'Electronics', true, 7, true],
-  ['Arduino Uno Kit', 'Electronics', false, 14, true],
-  ['Raspberry Pi 5 Kit', 'Electronics', false, 14, true],
-  ['Digital Multimeter', 'Electronics', false, 7, true],
-  ['Cordless Drill', 'Power Tools', true, 3, true],
-  ['Jigsaw', 'Power Tools', true, 3, false],
-  ['Hot Glue Gun', 'Hand Tools', false, 7, true],
-  ['Precision Screwdriver Set', 'Hand Tools', false, 7, true],
-  ['Digital Caliper', 'Measurement', false, 7, true],
-  ['Laser Distance Meter', 'Measurement', false, 7, true],
-  ['DSLR Camera', 'Media', false, 5, true],
-  ['Tripod', 'Media', false, 5, true],
+// [name, category, requiresSafetyBriefing, maxBorrowDays]
+const ITEMS: [string, string, boolean, number][] = [
+  ['Laser Cutter 60W', 'Fabrication', true, 1],
+  ['3D Printer Prusa MK4', 'Fabrication', true, 3],
+  ['CNC Router', 'Fabrication', true, 1],
+  ['Soldering Station', 'Electronics', true, 7],
+  ['Arduino Uno Kit', 'Electronics', false, 14],
+  ['Raspberry Pi 5 Kit', 'Electronics', false, 14],
+  ['Digital Multimeter', 'Electronics', false, 7],
+  ['Cordless Drill', 'Power Tools', true, 3],
+  ['Jigsaw', 'Power Tools', true, 3],
+  ['Hot Glue Gun', 'Hand Tools', false, 7],
+  ['Precision Screwdriver Set', 'Hand Tools', false, 7],
+  ['Digital Caliper', 'Measurement', false, 7],
+  ['Laser Distance Meter', 'Measurement', false, 7],
+  ['DSLR Camera', 'Media', false, 5],
+  ['Tripod', 'Media', false, 5],
 ];
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -67,12 +67,11 @@ export async function seed(uri: string) {
     const byId = (id: string) => users.find((u) => u.universityId === id)!;
 
     const items = await m.Item.insertMany(
-      ITEMS.map(([name, category, requiresSafetyBriefing, maxBorrowDays, takeHome], i) => ({
+      ITEMS.map(([name, category, requiresSafetyBriefing, maxBorrowDays], i) => ({
         name,
         category,
         requiresSafetyBriefing,
         maxBorrowDays,
-        takeHome,
         status: ItemStatus.AVAILABLE,
         gpsLat: 30.0444 + i * 0.0001,
         gpsLng: 31.2357 + i * 0.0001,

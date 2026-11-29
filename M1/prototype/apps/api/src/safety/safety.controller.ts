@@ -19,6 +19,12 @@ export class SafetyController {
     return this.safety.recordTraining(body, officer);
   }
 
+  /** GET /safety-trainings/lookup?universityId= — lets Safety Officers find a user by university ID. */
+  @Get('lookup')
+  lookup(@Query('universityId') universityId?: string) {
+    return this.safety.lookupUser(universityId);
+  }
+
   /** GET /safety-trainings?universityId=&itemId= */
   @Get()
   list(@Query() query: SafetyQuery) {

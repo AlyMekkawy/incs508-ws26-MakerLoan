@@ -88,9 +88,7 @@ export default function MyFinesPage() {
                 </td>
                 <td>
                   {f.paid ? (
-                    <>
-                      Paid {f.paidAmount} {f.paidCurrency} on {formatDay(f.paidAt)}
-                    </>
+                    <>Paid on {formatDay(f.paidAt)}</>
                   ) : (
                     <span className="error">Unpaid</span>
                   )}

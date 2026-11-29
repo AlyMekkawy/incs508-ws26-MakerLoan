@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -13,12 +14,8 @@ import { ItemStatus, LoanStatus, RequestStatus } from '../database/enums';
 import { ItemsService } from '../items/items.service';
 import { AuthUser } from '../auth/auth.service';
 import { ClockService } from '../clock/clock.service';
+import { SafetyService } from '../safety/safety.service';
 
-/**
- * Member 3 registers this token in their module:
- *   { provide: FINES_SERVICE, useExisting: FinesService }
- * Until then, returns simply skip the fine hook.
- */
 export const FINES_SERVICE = 'FinesService';
 export interface FinesHook {
   onReturn(loan: LoanDoc): Promise<unknown> | unknown;
@@ -41,29 +38,47 @@ export class LoansService {
     @InjectModel(BorrowRequest.name) private requests: Model<BorrowRequest>,
     private items: ItemsService,
     private clock: ClockService,
+    private safety: SafetyService,
     @Optional() @Inject(FINES_SERVICE) private fines?: FinesHook,
   ) {}
 
   /** R05: Loan Desk checks an item out against the borrower's university ID. */
   async checkout(body: CheckoutBody, desk: AuthUser) {
-    const universityId = body?.borrowerUniversityId?.trim().toUpperCase();
-    if (!universityId || !body.itemId) {
+    const universityId =
+      typeof body?.borrowerUniversityId === 'string'
+        ? body.borrowerUniversityId.trim().toUpperCase()
+        : '';
+    const itemId = typeof body?.itemId === 'string' ? body.itemId.trim() : '';
+    if (!universityId || !itemId) {
       throw new BadRequestException('borrowerUniversityId and itemId are required.');
     }
     const borrower = await this.users.findOne({ universityId });
     if (!borrower) throw new NotFoundException(`No user with university ID ${universityId}.`);
-    const item = await this.items.findDoc(body.itemId);
+    const item = await this.items.findDoc(itemId);
+
+    // SRS 5.2 & 5.5: equipment requiring safety training can only be used by users with matching training.
+    if (item.requiresSafetyBriefing) {
+      const trained = await this.safety.hasTraining(borrower._id, item._id);
+      if (!trained) {
+        throw new ForbiddenException(
+          `Safety briefing required: ${universityId} has not completed safety training for ${item.name}.`,
+        );
+      }
+    }
 
     // A RESERVED item may only go to the borrower whose request was approved.
     let request = null;
+    const now = this.clock.now();
     if (item.status === ItemStatus.RESERVED) {
       const filter: Record<string, unknown> = {
         itemId: item._id,
         userId: borrower._id,
         status: RequestStatus.APPROVED,
       };
-      if (body.requestId) {
-        if (!isValidObjectId(body.requestId)) throw new BadRequestException('Invalid requestId.');
+      if (body.requestId !== undefined) {
+        if (typeof body.requestId !== 'string' || !isValidObjectId(body.requestId)) {
+          throw new BadRequestException('Invalid requestId.');
+        }
         filter._id = body.requestId;
       }
       request = await this.requests.findOne(filter);
@@ -72,55 +87,87 @@ export class LoansService {
           `${item.name} is reserved for someone else (no approved request for ${universityId}).`,
         );
       }
+      if (now < request.startDate || now >= request.endDate) {
+        throw new ConflictException('Pickup is only allowed during the approved borrowing period.');
+      }
+      const claim = await this.requests.updateOne(
+        { _id: request._id, status: RequestStatus.APPROVED },
+        { status: RequestStatus.FULFILLED },
+      );
+      if (!claim.modifiedCount)
+        throw new ConflictException('This reservation is no longer active.');
+    } else if (body.requestId !== undefined) {
+      throw new ConflictException('This reservation is no longer active.');
     } else if (item.status !== ItemStatus.AVAILABLE) {
       throw new ConflictException(`${item.name} is already ${item.status.toLowerCase()}.`);
     }
 
     // Atomic: fails with 409 if another desk changed the item meanwhile.
-    await this.items.setStatus(item.id, ItemStatus.BORROWED, [item.status]);
-    const now = this.clock.now(); // demo clock (P3-05), real time otherwise
-    const loan = await this.loans.create({
-      itemId: item._id,
-      borrowerId: borrower._id,
-      borrowerUniversityId: universityId,
-      requestId: request?._id,
-      checkedOutAt: now,
-      dueAt: request?.endDate ?? new Date(now.getTime() + item.maxBorrowDays * DAY),
-      checkedOutById: desk.id,
-      status: LoanStatus.ACTIVE,
-    });
-    if (request) await request.updateOne({ status: RequestStatus.FULFILLED });
+    let changedItem = false;
+    let loan;
+    try {
+      await this.items.setStatus(item.id, ItemStatus.BORROWED, [item.status]);
+      changedItem = true;
+      loan = await this.loans.create({
+        itemId: item._id,
+        borrowerId: borrower._id,
+        borrowerUniversityId: universityId,
+        requestId: request?._id,
+        checkedOutAt: now,
+        dueAt: request?.endDate ?? new Date(now.getTime() + item.maxBorrowDays * DAY),
+        checkedOutById: desk.id,
+        status: LoanStatus.ACTIVE,
+      });
+    } catch (error) {
+      if (changedItem) await this.items.setStatus(item.id, item.status, [ItemStatus.BORROWED]);
+      if (request) await request.updateOne({ status: RequestStatus.APPROVED });
+      throw error;
+    }
     return (await this.withItemNames([loan]))[0];
   }
 
   /** R05: Loan Desk records the return; item goes back to AVAILABLE. */
   async return(loanId: string) {
-    const loan = isValidObjectId(loanId) ? await this.loans.findById(loanId) : null;
-    if (!loan) throw new NotFoundException(`Loan ${loanId} not found.`);
-    if (loan.status === LoanStatus.RETURNED)
+    if (!isValidObjectId(loanId)) throw new NotFoundException(`Loan ${loanId} not found.`);
+    const now = this.clock.now();
+    const loan = await this.loans.findOneAndUpdate(
+      { _id: loanId, status: { $in: [LoanStatus.ACTIVE, LoanStatus.OVERDUE] } },
+      { status: LoanStatus.RETURNED, returnedAt: now },
+      { new: true },
+    );
+    if (!loan) {
+      if (!(await this.loans.exists({ _id: loanId }))) {
+        throw new NotFoundException(`Loan ${loanId} not found.`);
+      }
       throw new ConflictException('Loan is already returned.');
-    const now = this.clock.now(); // demo clock (P3-05), real time otherwise
-    const wasOverdue = loan.status === LoanStatus.OVERDUE || now > loan.dueAt;
-    loan.returnedAt = now;
-    loan.status = LoanStatus.RETURNED;
-    await loan.save();
-    await this.items.setStatus(String(loan.itemId), ItemStatus.AVAILABLE);
-    if (wasOverdue) await this.fines?.onReturn(loan);
+    }
+    await this.items.setStatus(String(loan.itemId), ItemStatus.AVAILABLE, [ItemStatus.BORROWED]);
+    if (now > loan.dueAt) await this.fines?.onReturn(loan);
     return (await this.withItemNames([loan]))[0];
   }
 
-  async list(query: { status?: string; borrowerUniversityId?: string }) {
+  async list(query: { status?: unknown; borrowerUniversityId?: unknown }) {
     const filter: Record<string, unknown> = {};
-    if (query.status) {
-      if (!(Object.values(LoanStatus) as string[]).includes(query.status)) {
-        throw new BadRequestException(
-          `status must be one of ${Object.values(LoanStatus).join(', ')}.`,
-        );
+    if (query?.status !== undefined) {
+      if (typeof query.status !== 'string') {
+        throw new BadRequestException('status must be a string.');
       }
-      filter.status = query.status;
+      if (query.status) {
+        if (!(Object.values(LoanStatus) as string[]).includes(query.status)) {
+          throw new BadRequestException(
+            `status must be one of ${Object.values(LoanStatus).join(', ')}.`,
+          );
+        }
+        filter.status = query.status;
+      }
     }
-    if (query.borrowerUniversityId)
-      filter.borrowerUniversityId = query.borrowerUniversityId.trim().toUpperCase();
+    if (query?.borrowerUniversityId !== undefined) {
+      if (typeof query.borrowerUniversityId !== 'string') {
+        throw new BadRequestException('borrowerUniversityId must be a string.');
+      }
+      const trimmed = query.borrowerUniversityId.trim().toUpperCase();
+      if (trimmed) filter.borrowerUniversityId = trimmed;
+    }
     const loans = await this.loans.find(filter).sort({ dueAt: 1 });
     return this.withItemNames(loans);
   }

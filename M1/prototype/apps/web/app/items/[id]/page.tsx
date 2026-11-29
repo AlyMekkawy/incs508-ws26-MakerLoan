@@ -4,36 +4,50 @@ import { ReqTag } from '@/lib/ui';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { api, API_URL, getToken } from '@/lib/api';
+import { api, API_URL } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Item, SAFETY_NOTICE, StatusBadge } from '@/lib/items';
 
 export default function ItemDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { loading } = useAuth();
+  const { loading, user } = useAuth();
   const [item, setItem] = useState<Item | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (loading) return;
-    api<Item>(`/items/${id}`).then(setItem, (e) => setError(e.message));
-
-    // R09: live updates via Server-Sent Events; if the stream fails, poll every 2 s.
-    const token = getToken();
-    const es = new EventSource(
-      `${API_URL}/items/${id}/stream${token ? `?token=${encodeURIComponent(token)}` : ''}`,
-    );
+    let active = true;
     let poll: ReturnType<typeof setInterval> | undefined;
-    es.onmessage = (e) => setItem(JSON.parse(e.data));
+    let sequence = 0;
+    setItem(null);
+    setError('');
+    async function refresh() {
+      const version = ++sequence;
+      try {
+        const loaded = await api<Item>(`/items/${id}`);
+        if (active && version === sequence) {
+          setItem(loaded);
+          setError('');
+        }
+      } catch (e) {
+        if (active && version === sequence) setError((e as Error).message);
+      }
+    }
+    void refresh();
+    const es = new EventSource(`${API_URL}/items/${id}/stream`);
+    es.onopen = refresh;
+    es.onmessage = refresh;
     es.onerror = () => {
       es.close();
-      poll ??= setInterval(() => api<Item>(`/items/${id}`).then(setItem, () => {}), 2000);
+      poll ??= setInterval(refresh, 2000);
     };
+
     return () => {
+      active = false;
       es.close();
       clearInterval(poll);
     };
-  }, [id, loading]);
+  }, [id, loading, user]);
 
   if (error) return <p className="error">{error}</p>;
   if (!item) return <p className="muted">Loading…</p>;
@@ -64,8 +78,10 @@ export default function ItemDetailPage() {
         <dd>
           {item.maxBorrowDays} day{item.maxBorrowDays === 1 ? '' : 's'}
         </dd>
-        <dt>Where it can be used</dt>
-        <dd>{item.takeHome ? 'Can be taken home' : 'Makerspace only'}</dd>
+        <dt>Safety briefing</dt>
+        <dd data-testid="safety-briefing-status">
+          {item.requiresSafetyBriefing ? 'Required before borrowing' : 'Not required'}
+        </dd>
         {/* The API only sends GPS to Safety Officers and IT Admins. */}
         {item.gpsLat !== undefined && item.gpsLng !== undefined && (
           <>
@@ -77,7 +93,6 @@ export default function ItemDetailPage() {
         )}
       </dl>
       {item.status === 'AVAILABLE' && (
-        // Member 2's request form (P3) reads ?itemId=
         <Link href={`/requests/new?itemId=${item.id}`} className="btn">
           Request this item
         </Link>

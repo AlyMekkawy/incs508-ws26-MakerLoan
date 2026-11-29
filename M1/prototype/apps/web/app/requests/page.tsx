@@ -13,7 +13,7 @@ interface MyRequest {
   itemName?: string;
   startDate: string;
   endDate: string;
-  status: 'PENDING' | 'APPROVED' | 'DENIED' | 'CANCELLED' | 'FULFILLED';
+  status: 'PENDING' | 'APPROVED' | 'DENIED' | 'FULFILLED' | 'EXPIRED';
   decisionReason?: string;
   createdAt: string;
 }
@@ -31,10 +31,10 @@ function decision(r: MyRequest) {
       return (
         <span data-testid="decision-reason">Denied: {r.decisionReason || 'no reason given'}</span>
       );
-    case 'CANCELLED':
-      return <span className="muted">Cancelled by the Loan Desk (not picked up)</span>;
     case 'FULFILLED':
       return <span className="muted">Picked up</span>;
+    case 'EXPIRED':
+      return <span className="muted">Pickup period ended</span>;
   }
 }
 

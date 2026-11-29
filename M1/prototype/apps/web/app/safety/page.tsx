@@ -2,7 +2,7 @@
 
 import { ReqTag } from '@/lib/ui';
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, apiGet } from '@/lib/api';
 import { User } from '@/lib/auth';
 import { Item } from '@/lib/items';
 import RequireRole from '@/components/RequireRole';
@@ -28,7 +28,10 @@ export default function SafetyPage() {
 
 function SafetyManager() {
   const [queryId, setQueryId] = useState('');
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<Pick<
+    User,
+    'id' | 'universityId' | 'idType' | 'name' | 'role'
+  > | null>(null);
   const [safetyItems, setSafetyItems] = useState<Item[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string>('');
   const [isTrained, setIsTrained] = useState<boolean | null>(null);
@@ -92,12 +95,11 @@ function SafetyManager() {
 
     setLoading(true);
     try {
-      const [found] = await api<User[]>(`/users?universityId=${encodeURIComponent(trimmed)}`);
-      if (!found) {
-        setMsg({ ok: false, text: `No user with university ID ${trimmed}.` });
-      } else {
-        setUser(found);
-      }
+      const found = await apiGet<Pick<User, 'id' | 'universityId' | 'idType' | 'name' | 'role'>>(
+        '/safety-trainings/lookup',
+        { universityId: trimmed },
+      );
+      setUser(found);
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
     } finally {
@@ -119,7 +121,6 @@ function SafetyManager() {
         text: `Safety training recorded for ${user.name} (${user.universityId}) on ${res.itemName}.`,
       });
       setIsTrained(true);
-      // Refresh records list
       const recs = await api<SafetyRecord[]>('/safety-trainings');
       setRecords(recs);
     } catch (err) {

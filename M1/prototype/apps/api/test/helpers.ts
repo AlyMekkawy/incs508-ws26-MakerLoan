@@ -31,6 +31,7 @@ export async function closeApp(app: INestApplication) {
 export async function tokenFor(app: INestApplication, universityId: string): Promise<string> {
   const res = await request(app.getHttpServer())
     .post('/auth/login')
-    .send({ universityId, password: DEMO_PASSWORD });
+    .send({ universityId, password: DEMO_PASSWORD })
+    .expect(200);
   return res.body.accessToken;
 }

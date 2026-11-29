@@ -1,6 +1,9 @@
 import { INestApplication } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
 import request from 'supertest';
 import { closeApp, createApp, tokenFor } from './helpers';
+import { Item } from '../src/database/schemas';
 
 describe('Items API (R06)', () => {
   let app: INestApplication;
@@ -12,8 +15,15 @@ describe('Items API (R06)', () => {
   it('R06: a visitor who is not signed in sees status on list and detail', async () => {
     const list = await http().get('/items').expect(200);
     expect(list.body).toHaveLength(15);
-    for (const it of list.body) expect(['AVAILABLE', 'BORROWED', 'RESERVED']).toContain(it.status);
-    const detail = await http().get(`/items/${list.body[0].id}`).expect(200);
+    for (const it of list.body) {
+      expect(['AVAILABLE', 'BORROWED', 'RESERVED']).toContain(it.status);
+      expect(it).not.toHaveProperty('takeHome');
+    }
+    const id = list.body[0].id;
+    const items = app.get<Model<Item>>(getModelToken(Item.name));
+    await items.collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: { takeHome: true } });
+    const detail = await http().get(`/items/${id}`).expect(200);
+    expect(detail.body).not.toHaveProperty('takeHome');
     expect(detail.body).toMatchObject({
       status: expect.any(String),
       updatedAt: expect.any(String),
@@ -30,7 +40,7 @@ describe('Items API (R06)', () => {
     }
   });
 
-  it('filters by name search, category and status', async () => {
+  it('filters by name search, category and status, and rejects malformed query params', async () => {
     const q = await http().get('/items?q=laser').expect(200);
     expect(q.body.map((i: any) => i.name)).toEqual(['Laser Cutter 60W', 'Laser Distance Meter']);
     const cat = await http().get('/items?category=Media').expect(200);
@@ -38,6 +48,7 @@ describe('Items API (R06)', () => {
     const borrowed = await http().get('/items?status=BORROWED').expect(200);
     expect(borrowed.body.map((i: any) => i.name)).toEqual(['Digital Multimeter']);
     await http().get('/items?status=LOST').expect(400);
+    await http().get('/items?q=a&q=b').expect(400);
     await http().get('/items/not-an-id').expect(404);
   });
 
@@ -58,25 +69,18 @@ describe('Items API (R06)', () => {
     }
   });
 
-  it('Loan Desk can create and edit items; Student gets 403', async () => {
+  it('extra item create/edit endpoints are not exposed (not in SRS)', async () => {
     const desk = await auth('T2001');
-    const created = await http()
-      .post('/items')
-      .set('Authorization', desk)
-      .send({ name: 'Heat Gun', category: 'Hand Tools', maxBorrowDays: 3, status: 'BORROWED' })
-      .expect(201);
-    expect(created.body.status).toBe('AVAILABLE'); // status is not editable directly
-    await http()
-      .patch(`/items/${created.body.id}`)
-      .set('Authorization', desk)
-      .send({ takeHome: true })
-      .expect(200)
-      .expect((r) => expect(r.body.takeHome).toBe(true));
-    await http().post('/items').set('Authorization', desk).send({ name: 'x' }).expect(400);
+    const list = await http().get('/items').expect(200);
     await http()
       .post('/items')
-      .set('Authorization', await auth('S1001'))
-      .send({ name: 'y', category: 'z', maxBorrowDays: 1 })
-      .expect(403);
+      .set('Authorization', desk)
+      .send({ name: 'Heat Gun', category: 'Hand Tools', maxBorrowDays: 3 })
+      .expect(404);
+    await http()
+      .patch(`/items/${list.body[0].id}`)
+      .set('Authorization', desk)
+      .send({ name: 'Renamed' })
+      .expect(404);
   });
 });

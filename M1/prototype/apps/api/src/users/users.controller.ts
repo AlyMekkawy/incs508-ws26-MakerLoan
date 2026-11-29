@@ -14,6 +14,7 @@ import { Roles } from '../auth/decorators';
 import { IdType, Role } from '../database/enums';
 import { User } from '../database/schemas';
 
+const assignableRoles = [Role.STUDENT, Role.LOAN_DESK, Role.SAFETY_OFFICER, Role.IT_ADMIN];
 const pick = ({ id, universityId, idType, name, email, role }: any) => ({
   id,
   universityId,
@@ -30,16 +31,20 @@ export class UsersController {
   constructor(@InjectModel(User.name) private users: Model<User>) {}
 
   @Get()
-  async find(@Query('universityId') universityId?: string) {
-    const filter = universityId ? { universityId: universityId.trim().toUpperCase() } : {};
+  async find(@Query('universityId') universityId?: unknown) {
+    if (universityId !== undefined && typeof universityId !== 'string') {
+      throw new BadRequestException('universityId must be a string.');
+    }
+    const trimmed = typeof universityId === 'string' ? universityId.trim().toUpperCase() : '';
+    const filter = trimmed ? { universityId: trimmed } : {};
     return (await this.users.find(filter).sort({ universityId: 1 })).map(pick);
   }
 
   @Patch(':id/role')
-  async setRole(@Param('id') id: string, @Body() body: { role?: string }) {
-    const role = body?.role as Role;
-    if (!Object.values(Role).includes(role)) {
-      throw new BadRequestException(`role must be one of ${Object.values(Role).join(', ')} (P5).`);
+  async setRole(@Param('id') id: string, @Body() body: { role?: unknown }) {
+    const role = typeof body?.role === 'string' ? (body.role as Role) : undefined;
+    if (!role || !assignableRoles.includes(role)) {
+      throw new BadRequestException(`role must be one of ${assignableRoles.join(', ')} (P5).`);
     }
     const user = isValidObjectId(id) ? await this.users.findById(id) : null;
     if (!user) throw new NotFoundException(`User ${id} not found.`);

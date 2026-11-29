@@ -31,7 +31,6 @@ export class Item {
   status: ItemStatus;
   @Prop({ default: false }) requiresSafetyBriefing: boolean;
   @Prop({ required: true, min: 1 }) maxBorrowDays: number;
-  @Prop({ default: false }) takeHome: boolean;
   // GPS is visible to Safety Officer + IT Admin only (stripped in ItemsService)
   @Prop() gpsLat?: number;
   @Prop() gpsLng?: number;
@@ -86,8 +85,6 @@ export class Fine {
   @Prop({ required: true }) amountEgp: number;
   @Prop({ required: true }) lateDays: number;
   @Prop() paidAt?: Date;
-  @Prop() paidAmount?: number;
-  @Prop() paidCurrency?: string;
 }
 export const FineSchema = SchemaFactory.createForClass(Fine);
 export type FineDoc = HydratedDocument<Fine>;

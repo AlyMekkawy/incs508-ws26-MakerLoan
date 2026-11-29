@@ -22,7 +22,7 @@ const plural = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 type Field = 'item' | 'start' | 'end' | 'form';
 type Errors = Partial<Record<Field, string>>;
 
-/** Which field each API rejection code (POST /requests, P3-01) belongs under. */
+/** Which field each API rejection code (POST /requests) belongs under. */
 const FIELD_FOR_CODE: Record<string, Field> = {
   INVALID_ITEM: 'item',
   ITEM_UNAVAILABLE: 'item',
@@ -71,7 +71,7 @@ function NewRequestPage() {
   }, [itemIdParam]);
 
   useEffect(() => {
-    setStartDate((s) => (s < today ? today : s));
+    setStartDate((s) => (s && s < today ? today : s || today));
   }, [today]);
 
   const item = items?.find((i) => i.id === itemId);
@@ -88,8 +88,11 @@ function NewRequestPage() {
     if (item && item.status !== 'AVAILABLE') {
       e.item = `${item.name} is not available (currently ${item.status.toLowerCase()}).`;
     }
-    if (startDate && startDate < today) e.start = 'The start date cannot be in the past.';
-    if (startDate && endDate) {
+    if (!startDate) e.start = 'Choose a start date.';
+    else if (startDate < today) e.start = 'The start date cannot be in the past.';
+
+    if (!endDate) e.end = 'Choose an end date.';
+    else if (startDate) {
       const days = daysBetween(startDate, endDate);
       if (days <= 0) e.end = 'The end date must be after the start date.';
       else if (item && days > item.maxBorrowDays) {

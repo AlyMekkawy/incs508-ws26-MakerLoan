@@ -41,7 +41,7 @@ export class DemoController {
       throw new BadRequestException(`hours must be a number between 0 and ${MAX_HOURS}.`);
     }
     this.clock.advanceHours(hours);
-    const checks = await this.monitor.runChecks();
+    const checks = await this.monitor.runAfterClockAdvance();
     return { ...this.state(), ...checks };
   }
 

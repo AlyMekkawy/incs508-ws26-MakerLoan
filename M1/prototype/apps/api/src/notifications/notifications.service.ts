@@ -7,7 +7,6 @@ import { EmailOutbox, Notification, User } from '../database/schemas';
 export const NotificationType = {
   REQUEST_APPROVED: 'REQUEST_APPROVED',
   REQUEST_DENIED: 'REQUEST_DENIED',
-  REQUEST_CANCELLED: 'REQUEST_CANCELLED',
   RETURN_REMINDER: 'RETURN_REMINDER',
   OVERDUE: 'OVERDUE',
   FINE_PAID: 'FINE_PAID',
@@ -20,8 +19,6 @@ export function subjectFor(type: string) {
       return 'borrow request approved';
     case NotificationType.REQUEST_DENIED:
       return 'borrow request denied';
-    case NotificationType.REQUEST_CANCELLED:
-      return 'approved request cancelled';
     case NotificationType.RETURN_REMINDER:
       return 'return reminder';
     case NotificationType.OVERDUE:
@@ -49,10 +46,6 @@ export interface NotificationView {
  *   1. the in-app notification (bell + /notifications), and
  *   2. a simulated email in EmailOutbox (/outbox) — no real email or SMS is sent,
  * and logs the email to the API console as the demo "delivery channel".
- *
- * Usage from any module (this module is @Global):
- *   constructor(private notifications: NotificationsService) {}
- *   await this.notifications.send(userId, NotificationType.REQUEST_APPROVED, 'Your request …');
  */
 @Injectable()
 export class NotificationsService {

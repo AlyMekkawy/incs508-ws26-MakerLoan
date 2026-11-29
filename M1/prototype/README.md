@@ -14,13 +14,14 @@ Optional: copy `.env.example` to `.env` and fill in values. Never commit `.env`.
 
 ## Scripts
 
-| Script          | What it does                |
-| --------------- | --------------------------- |
-| `npm run dev`   | API + web in watch mode     |
-| `npm run build` | Build both apps             |
-| `npm run lint`  | ESLint + Prettier check     |
-| `npm test`      | API unit + e2e tests        |
-| `npm run seed`  | Reset and seed the database |
+| Script             | What it does                                                             |
+| ------------------ | ------------------------------------------------------------------------ |
+| `npm run dev`      | API + web in watch mode                                                  |
+| `npm run build`    | Build both apps                                                          |
+| `npm run lint`     | ESLint + Prettier check                                                  |
+| `npm test`         | API unit + e2e tests                                                     |
+| `npm run test:e2e` | Browser tests (Playwright; first run: `npx playwright install chromium`) |
+| `npm run seed`     | Reset and seed the database                                              |
 
 ## Database
 
@@ -48,10 +49,10 @@ Defined in `apps/api/src/database/schemas.ts`, enums in `enums.ts`. JSON respons
 | Collection     | Key fields                                                                                                                                                              | Indexes                                                 |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | User           | universityId, idType (STUDENT_ID \| STAFF_ID), name, email, passwordHash (never returned), role (STUDENT \| LOAN_DESK \| SAFETY_OFFICER \| FINANCE_OFFICER \| IT_ADMIN) | universityId unique                                     |
-| Item           | name, category, status (AVAILABLE \| BORROWED \| RESERVED), requiresSafetyBriefing, maxBorrowDays, takeHome, gpsLat/gpsLng, updatedAt                                   | category, status                                        |
-| BorrowRequest  | itemId, userId, universityId, startDate, endDate, status (PENDING \| APPROVED \| DENIED \| CANCELLED \| FULFILLED), decidedById, decisionReason, createdAt              | userId, status                                          |
+| Item           | name, category, status (AVAILABLE \| BORROWED \| RESERVED), requiresSafetyBriefing, maxBorrowDays, gpsLat/gpsLng, updatedAt                                             | category, status                                        |
+| BorrowRequest  | itemId, userId, universityId, startDate, endDate, status (PENDING \| APPROVED \| DENIED \| FULFILLED \| EXPIRED), decidedById, decisionReason, createdAt                | userId, status                                          |
 | Loan           | itemId, borrowerId, borrowerUniversityId, requestId?, checkedOutAt, dueAt, returnedAt?, checkedOutById, status (ACTIVE \| RETURNED \| OVERDUE), remindersSent (4D, 12H) | itemId, borrowerId, borrowerUniversityId, dueAt, status |
-| Fine           | loanId, borrowerId, amountEgp, lateDays, paidAt?, paidAmount?, paidCurrency?                                                                                            | loanId unique, borrowerId                               |
+| Fine           | loanId, borrowerId, amountEgp, lateDays, paidAt?                                                                                                                        | loanId unique, borrowerId                               |
 | SafetyTraining | userId, itemId, recordedById, recordedAt                                                                                                                                | (userId, itemId) unique                                 |
 | Notification   | userId, type, message, createdAt, readAt?                                                                                                                               | userId                                                  |
 | EmailOutbox    | toUserId, subject, body, createdAt                                                                                                                                      | toUserId                                                |
@@ -85,6 +86,10 @@ Import UI pieces from `@/components/ui`.
 **Add a menu entry:** add a row to `NAV` in `apps/web/lib/nav.ts` with its `audience` (`'public'`, `'signed-in'` or a list of roles). Entries marked `soon: true` are placeholders for pages not built yet; remove the flag when your page lands. Hiding an entry is only for convenience: the API is the real protection (R03), so pages must still use `RequireRole` and handle 403.
 
 **Mock signed-in user (dev only):** to build a role's pages without logging in, create `apps/web/.env.local` with `NEXT_PUBLIC_MOCK_ROLE=LOAN_DESK` (or any role) and restart `npm run dev`. The top bar shows a "Mock user" badge. The mock has no token, so API calls that need a login still get 401/403. A real login takes priority. Ignored in production builds.
+
+## Approved pickups
+
+The desk may check out a reserved item from the approved start time up to, but excluding, its end time. Dates are interpreted at midnight UTC. An uncollected reservation expires at the end of its period. The item becomes available again and the borrower sees Expired in My requests.
 
 ## Notifications (P4-02)
 

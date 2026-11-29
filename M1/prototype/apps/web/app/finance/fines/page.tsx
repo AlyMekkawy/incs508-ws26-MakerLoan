@@ -4,9 +4,10 @@ import { ReqTag } from '@/lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import RequireRole from '@/components/RequireRole';
+import { Button } from '@/components/ui';
 import { days, Fine, formatDate, formatDay } from '@/lib/fines';
 
-/** R12: Finance Officers list unpaid fines and record payments (amount, currency, date). */
+/** R12: Finance Officers list unpaid fines and record fine payment completion to lift borrow blocks. */
 export default function FinanceFinesPage() {
   return (
     <RequireRole roles={['FINANCE_OFFICER']}>
@@ -21,6 +22,7 @@ function FinanceFines() {
   const [show, setShow] = useState<Show>('unpaid');
   const [borrower, setBorrower] = useState('');
   const [fines, setFines] = useState<Fine[] | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const refresh = useCallback(async () => {
@@ -35,26 +37,22 @@ function FinanceFines() {
     return () => clearTimeout(t);
   }, [refresh]);
 
-  async function onPay(fine: Fine, e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+  async function onPay(fine: Fine) {
+    setBusyId(fine.id);
     setMsg(null);
     try {
-      const paid = await api<Fine>(`/fines/${fine.id}/pay`, {
-        method: 'POST',
-        json: { amount: Number(f.amount), currency: f.currency, date: f.date },
-      });
+      await api<Fine>(`/fines/${fine.id}/pay`, { method: 'POST' });
       setMsg({
         ok: true,
-        text: `Recorded ${paid.paidAmount} ${paid.paidCurrency} from ${fine.borrowerUniversityId}. They can make borrow requests again unless other fines are unpaid.`,
+        text: `Fine payment recorded for ${fine.borrowerUniversityId}. They can make borrow requests again unless other fines are unpaid.`,
       });
       await refresh();
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusyId(null);
     }
   }
-
-  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <>
@@ -115,37 +113,16 @@ function FinanceFines() {
                 </td>
                 <td>
                   {f.paid ? (
-                    <>
-                      {f.paidAmount} {f.paidCurrency} on {formatDay(f.paidAt)}
-                    </>
+                    <>Paid on {formatDay(f.paidAt)}</>
                   ) : (
-                    <form className="inline" onSubmit={(e) => onPay(f, e)}>
-                      <input
-                        name="amount"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        defaultValue={f.amountEgp}
-                        aria-label="Amount"
-                        required
-                      />
-                      <input
-                        name="currency"
-                        defaultValue="EGP"
-                        maxLength={3}
-                        aria-label="Currency"
-                        required
-                      />
-                      <input
-                        name="date"
-                        type="date"
-                        defaultValue={today}
-                        max={today}
-                        aria-label="Payment date"
-                        required
-                      />
-                      <button>Record payment</button>
-                    </form>
+                    <Button
+                      type="button"
+                      loading={busyId === f.id}
+                      disabled={!!busyId}
+                      onClick={() => onPay(f)}
+                    >
+                      Record payment
+                    </Button>
                   )}
                 </td>
               </tr>

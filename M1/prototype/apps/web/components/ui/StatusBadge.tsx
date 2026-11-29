@@ -10,7 +10,6 @@ const TONE: Record<string, BadgeTone> = {
   PENDING: 'warn',
   APPROVED: 'ok',
   DENIED: 'bad',
-  CANCELLED: 'neutral',
   FULFILLED: 'info',
   // loans
   ACTIVE: 'info',

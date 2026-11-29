@@ -39,8 +39,20 @@ describe('Return reminders and demo clock (R11, P3-05)', () => {
     app = await createApp();
     desk = await tokenFor(app, 'T2001');
     student = await tokenFor(app, 'S1001');
+    const safety = await tokenFor(app, 'T2002');
     const users = app.get<Model<User>>(getModelToken(User.name));
     saraId = String((await users.findOne({ universityId: 'S1001' }))!._id);
+
+    // S1001 (Sara) needs safety training on 'Cordless Drill' so the reminder
+    // test for a 3-day loan (R11) can check out that item without a 403.
+    // The seed only pre-trains Sara on 'Laser Cutter 60W'.
+    const drillId = (await request(app.getHttpServer()).get('/items?q=Cordless+Drill')).body[0].id;
+    // No guard: a missing drill or a failed recording must fail the setup loudly.
+    await request(app.getHttpServer())
+      .post('/safety-trainings')
+      .set('Authorization', `Bearer ${safety}`)
+      .send({ universityId: 'S1001', itemId: drillId })
+      .expect(201);
   });
   afterAll(() => closeApp(app));
   afterEach(() => app.get(ClockService).reset());

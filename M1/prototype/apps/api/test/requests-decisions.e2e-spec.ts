@@ -5,11 +5,10 @@ import { closeApp, createApp, tokenFor } from './helpers';
 const DAY = 24 * 60 * 60 * 1000;
 const day = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
 
-describe('P3-03 approve / deny / cancel borrow requests (R10)', () => {
+describe('P3-03 approve / deny borrow requests (R10)', () => {
   let app: INestApplication;
   let student: string;
   let desk: string;
-  let admin: string;
   const items: Record<string, any> = {};
 
   const http = () => request(app.getHttpServer());
@@ -30,7 +29,6 @@ describe('P3-03 approve / deny / cancel borrow requests (R10)', () => {
     app = await createApp();
     student = await tokenFor(app, 'S1001');
     desk = await tokenFor(app, 'T2001');
-    admin = await tokenFor(app, 'T2004');
     for (const name of ['Precision Screwdriver Set', 'Tripod', 'DSLR Camera', 'Hot Glue Gun']) {
       items[name] = (await http().get(`/items?q=${encodeURIComponent(name)}`)).body[0];
     }
@@ -38,12 +36,11 @@ describe('P3-03 approve / deny / cancel borrow requests (R10)', () => {
 
   afterAll(() => closeApp(app));
 
-  it('R10: students get 403 on GET /requests, approve, deny and cancel', async () => {
+  it('R10: students get 403 on GET /requests, approve and deny', async () => {
     const id = await submit('Precision Screwdriver Set');
     await http().get('/requests?status=PENDING').set(auth(student)).expect(403);
     await http().post(`/requests/${id}/approve`).set(auth(student)).expect(403);
     await http().post(`/requests/${id}/deny`).set(auth(student)).send({ reason: 'x' }).expect(403);
-    await http().post(`/requests/${id}/cancel`).set(auth(student)).expect(403);
     // ...and nothing changed
     const [mine] = (await http().get('/requests/mine').set(auth(student))).body;
     expect(mine).toMatchObject({ id, status: 'PENDING' });
@@ -111,30 +108,8 @@ describe('P3-03 approve / deny / cancel borrow requests (R10)', () => {
     expect(await itemStatus(items['DSLR Camera'].id)).toBe('AVAILABLE');
   });
 
-  it('R10: Loan Desk cancels an approved request nobody picked up -> CANCELLED, item AVAILABLE', async () => {
+  it('extra cancel endpoint is not exposed (not in SRS)', async () => {
     const approved = (await http().get('/requests?status=APPROVED').set(auth(desk))).body;
-    const tripod = approved.find((r: any) => r.itemName === 'Tripod');
-    expect(await itemStatus(items['Tripod'].id)).toBe('RESERVED');
-
-    const res = await http().post(`/requests/${tripod.id}/cancel`).set(auth(desk)).expect(201);
-    expect(res.body.status).toBe('CANCELLED');
-    expect(await itemStatus(items['Tripod'].id)).toBe('AVAILABLE');
-    expect((await notifications()).some((n) => n.type === 'REQUEST_CANCELLED')).toBe(true);
-
-    // The item can be requested again straight away
-    await submit('Tripod');
-  });
-
-  it('R10: IT Admin may also cancel; a pending, denied or cancelled request cannot be cancelled (409)', async () => {
-    const all = (await http().get('/requests').set(auth(desk))).body;
-    for (const status of ['PENDING', 'DENIED', 'CANCELLED']) {
-      const r = all.find((x: any) => x.status === status);
-      const res = await http().post(`/requests/${r.id}/cancel`).set(auth(desk));
-      expect(res.status).toBe(409);
-      expect(res.body.message).toMatch(/only an approved request that was not picked up/i);
-    }
-    const glue = all.find((x: any) => x.status === 'APPROVED' && x.itemName === 'Hot Glue Gun');
-    await http().post(`/requests/${glue.id}/cancel`).set(auth(admin)).expect(201);
-    expect(await itemStatus(items['Hot Glue Gun'].id)).toBe('AVAILABLE');
+    await http().post(`/requests/${approved[0].id}/cancel`).set(auth(desk)).expect(404);
   });
 });

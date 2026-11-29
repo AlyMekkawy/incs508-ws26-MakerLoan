@@ -48,7 +48,7 @@ _Tip: every page heading carries small `R..` tags showing which requirement it d
 
 3. **R03 – Permission enforcement (Deny by default):**
    - While logged in as `S1001` (Student), attempt to navigate to `/admin` or `/desk`.
-   - The UI displays access denied ("You do not have permission to view this page").
+   - The UI displays access denied ("Your role is not permitted to open this page.").
    - Probing the API directly returns `403 Forbidden`.
 
 4. **R04 – Role assignment by IT Admin:**
@@ -67,12 +67,12 @@ _Tip: every page heading carries small `R..` tags showing which requirement it d
 
 6. **R07 – Safety briefing notice:**
    - In `/items`, click **Laser Cutter 60W** (`/items/[id]`).
-   - Point out the warning banner: `⚠ Safety briefing required before borrowing`.
+   - Point out the warning banner: `⚠ Safety briefing required before you can borrow this item.`.
    - Click back to `/items` and click **Arduino Uno Kit**: no safety warning is present (`requiresSafetyBriefing: false`).
 
 7. **R03 – GPS visibility restriction:**
-   - On the item detail page as a visitor/student, GPS location is completely absent.
-   - Log in as `T2002` (Safety Officer) and refresh `/items/[id]`: GPS coordinates (`30.0444, 31.2357`) are now visible.
+   - Open the **Laser Cutter 60W** item details as a visitor or student. The page omits the GPS location.
+   - Log in as `T2002` (Safety Officer) and reopen the **Laser Cutter 60W** details. The saved coordinates are visible.
 
 8. **R05 & R09 – Loan check-out, return & live update in < 5 seconds:**
    - Open two browser tabs side-by-side:
@@ -89,7 +89,7 @@ _Tip: every page heading carries small `R..` tags showing which requirement it d
 9. **R08 – Request available item within max period:**
    - Log in as `S1001`.
    - Open `/requests/new`. Select **Raspberry Pi 5 Kit** (max borrow period: 14 days).
-   - Set duration to 7 days and submit.
+   - Choose a start date and an end date seven days later, then submit.
    - Navigate to `/requests` (My requests): the request appears with status badge `PENDING`.
    - _(Optional check)_: Attempting to submit a request exceeding 14 days fails with a validation error.
 
@@ -113,7 +113,7 @@ _Tip: every page heading carries small `R..` tags showing which requirement it d
     - Open `/demo` (Demo clock).
     - Advance time to 4 days before deadline (+72 hours) → scheduler triggers the 4-day reminder.
     - Advance time to 12 hours before deadline (+84 hours) → scheduler triggers the 12-hour reminder.
-    - Log in as `S1099` and check `/notifications` and `/outbox` to view both reminders. On `/fines`, S1099 now sees a "Due in …" countdown.
+    - Log in as `S1099` and check `/notifications` and `/outbox` to view both reminders.
 
 12. **R12 & R13 – Overdue marking and fine calculation:**
     - On `/demo`, advance time past the deadline (+24 hours).
@@ -125,7 +125,7 @@ _Tip: every page heading carries small `R..` tags showing which requirement it d
     - Open `/fines`: see the red blocked banner stating new borrow requests are blocked.
     - Try to submit a new request on `/requests/new`: request is rejected with a 403 error explaining the unpaid fine.
     - Log in as `T2003` (Finance Officer). Open `/finance/fines`.
-    - Click **Record payment** for `S1002`, entering the amount shown (it has grown with the clock skips above, e.g. 550 EGP), currency `EGP`.
+    - Click **Record payment** for `S1002`.
     - Log back in as `S1002`: the blocked banner disappears and borrow requests are unblocked immediately.
 
 ---
@@ -169,13 +169,7 @@ Run all automated unit and end-to-end tests:
 ```bash
 cd M1/prototype
 npm test
+npm run test:e2e
 ```
 
-Expected output:
-
-```
-Test Suites: 21 passed, 21 total
-Tests:       115 passed, 115 total
-```
-
-All 15 requirements (R01–R15) are fully verified across the UI, API, and automated test suite.
+The API tests cover R01–R15. The Playwright suite exercises the browser workflows against a throwaway database.

@@ -9,7 +9,6 @@ export interface Item {
   status: ItemStatus;
   requiresSafetyBriefing: boolean;
   maxBorrowDays: number;
-  takeHome: boolean;
   gpsLat?: number;
   gpsLng?: number;
   updatedAt: string;

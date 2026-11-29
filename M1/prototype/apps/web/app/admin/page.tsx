@@ -1,7 +1,7 @@
 'use client';
 
 import { ReqTag } from '@/lib/ui';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { ROLE_LABEL, Role, User, useAuth } from '@/lib/auth';
 import RequireRole from '@/components/RequireRole';
@@ -18,8 +18,22 @@ function RoleAssignment() {
   const { user: me } = useAuth();
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<User | null>(null);
+  const [staffList, setStaffList] = useState<User[]>([]);
   const [role, setRole] = useState<Role>('STUDENT');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const loadStaff = useCallback(async () => {
+    try {
+      const all = await api<User[]>('/users');
+      setStaffList(all.filter((u) => u.idType === 'STAFF_ID'));
+    } catch {
+      /* handled on search/action */
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStaff();
+  }, [loadStaff]);
 
   async function search(e: React.FormEvent) {
     e.preventDefault();
@@ -35,6 +49,13 @@ function RoleAssignment() {
     }
   }
 
+  function selectUser(u: User) {
+    setMsg(null);
+    setQuery(u.universityId);
+    setFound(u);
+    setRole(u.role);
+  }
+
   async function save() {
     if (!found) return;
     try {
@@ -42,8 +63,9 @@ function RoleAssignment() {
       setFound(u);
       setMsg({
         ok: true,
-        text: `${u.universityId} is now ${ROLE_LABEL[u.role]}. Takes effect on their next login.`,
+        text: `${u.universityId} is now ${ROLE_LABEL[u.role]}.`,
       });
+      await loadStaff();
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
     }
@@ -77,7 +99,12 @@ function RoleAssignment() {
               value={role}
               onChange={(e) => setRole(e.target.value as Role)}
             >
-              {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+              {role === 'FINANCE_OFFICER' && (
+                <option value="FINANCE_OFFICER" disabled>
+                  Finance Officer (current role)
+                </option>
+              )}
+              {(['STUDENT', 'LOAN_DESK', 'SAFETY_OFFICER', 'IT_ADMIN'] as const).map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
                 </option>
@@ -93,6 +120,41 @@ function RoleAssignment() {
         <p className={msg.ok ? '' : 'error'} role="alert">
           {msg.text}
         </p>
+      )}
+      {staffList.length > 0 && (
+        <section style={{ marginTop: 32 }}>
+          <h2>Staff accounts</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>University ID</th>
+                <th>Name</th>
+                <th>Role</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {staffList.map((u) => (
+                <tr key={u.id}>
+                  <td>
+                    <code>{u.universityId}</code>
+                  </td>
+                  <td>{u.name}</td>
+                  <td>{ROLE_LABEL[u.role]}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => selectUser(u)}
+                    >
+                      Select
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
     </>
   );

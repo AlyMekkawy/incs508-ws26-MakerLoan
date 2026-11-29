@@ -28,25 +28,43 @@ export const CATEGORY_ICON: Record<string, string> = {
 };
 export const categoryIcon = (c: string) => CATEGORY_ICON[c] ?? '📦';
 
-// The API's clock can be moved ahead by the demo (/demo/clock), so countdowns use its offset, not the browser's.
-let offsetPromise: Promise<number> | null = null;
-function serverOffset() {
-  offsetPromise ??= api<{ now: string }>('/demo/clock').then(
+function fetchServerOffset(): Promise<number> {
+  return api<{ now: string }>('/demo/clock').then(
     (c) => Date.parse(c.now) - Date.now(),
     () => 0,
   );
-  return offsetPromise;
 }
-/** Call after the demo clock moves so countdowns pick up the new time. */
-export const resetServerClock = () => (offsetPromise = null);
+
+// Re-export kept for callers that call resetServerClock() after advancing /demo.
+export const resetServerClock = () => {};
 
 /** Today's date (YYYY-MM-DD, UTC) on the API's clock; starts with the browser's date until the API answers. */
 export function useServerToday() {
   const [offset, setOffset] = useState(0);
   useEffect(() => {
-    serverOffset().then(setOffset);
+    let alive = true;
+    fetchServerOffset().then((o) => {
+      if (alive) setOffset(o);
+    });
+    return () => {
+      alive = false;
+    };
   }, []);
   return new Date(Date.now() + offset).toISOString().slice(0, 10);
+}
+
+export function useServerOffset() {
+  const [offset, setOffset] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetchServerOffset().then((o) => {
+      if (alive) setOffset(o);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return offset;
 }
 
 const HOUR = 3_600_000;
@@ -63,10 +81,7 @@ export function dueLabel(dueAt: string, now: number): { text: string; tone: stri
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export function DueBadge({ dueAt }: { dueAt: string }) {
-  const [offset, setOffset] = useState<number | null>(null);
-  useEffect(() => {
-    serverOffset().then(setOffset);
-  }, []);
+  const offset = useServerOffset();
   if (offset === null) return null;
   const { text, tone } = dueLabel(dueAt, Date.now() + offset);
   return <span className={`badge tone-${tone}`}>{text}</span>;

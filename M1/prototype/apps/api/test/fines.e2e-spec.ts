@@ -1,14 +1,12 @@
 import { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import request from 'supertest';
-import { Model } from 'mongoose';
-import { Loan, Notification, User } from '../src/database/schemas';
+import { Model, Types } from 'mongoose';
+import { Fine, Loan, Notification, User } from '../src/database/schemas';
 import { ClockService } from '../src/clock/clock.service';
 import { FinesService } from '../src/overdue/fines.service';
 import { calculateFine } from '../src/fines/fine.calculator';
 import { closeApp, createApp, tokenFor } from './helpers';
-
-const HOUR = 3600 * 1000;
 
 describe('Overdue marking, request blocking and fines (R12, R13)', () => {
   let app: INestApplication;
@@ -33,9 +31,8 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
     (await http().get('/fines/mine').set(as(uid)).expect(200)).body;
   const fineForLoan = async (uid: string, loanId: string) =>
     (await myFines(uid)).find((f: any) => f.loanId === loanId);
-  const pay = (fineId: string, uid: string, body: object) =>
-    http().post(`/fines/${fineId}/pay`).set(as(uid)).send(body);
-  const today = () => new Date().toISOString();
+  const pay = (fineId: string, uid: string) =>
+    http().post(`/fines/${fineId}/pay`).set(as(uid)).send();
 
   beforeAll(async () => {
     app = await createApp();
@@ -83,6 +80,12 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
     expect((await fineForLoan('S1001', loan.id)).amountEgp).toBe(150);
     await advance(120); // 145 hours late (just over 6 days) -> day 7
     expect(await fineForLoan('S1001', loan.id)).toMatchObject({ amountEgp: 400, lateDays: 7 });
+    const delayedCheck = new Date(Date.parse(loan.dueAt) + 26 * 3_600_000);
+    await fines().refreshFines(delayedCheck);
+    const stored = await app
+      .get<Model<Fine>>(getModelToken(Fine.name))
+      .findOne({ loanId: loan.id });
+    expect(stored).toMatchObject({ amountEgp: 400, lateDays: 7 });
   });
 
   it('R12: a borrower with an unpaid fine is blocked from new requests with a clear message', async () => {
@@ -95,39 +98,29 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
 
   it('R12: Loan Desk and students cannot record a payment (403)', async () => {
     const [fine] = await myFines('S1002');
-    const body = { amount: fine.amountEgp, currency: 'EGP', date: today() };
-    await pay(fine.id, 'T2001', body).expect(403);
-    await pay(fine.id, 'S1002', body).expect(403);
-    await pay(fine.id, 'T2002', body).expect(403);
+    await pay(fine.id, 'T2001').expect(403);
+    await pay(fine.id, 'S1002').expect(403);
+    await pay(fine.id, 'T2002').expect(403);
     expect(await fines().isBlocked(userId.S1002)).toBe(true);
   });
 
-  it('R12: payment input is validated', async () => {
-    const [fine] = await myFines('S1002');
-    const ok = { amount: 200, currency: 'EGP', date: today() };
-    for (const bad of [
-      { ...ok, amount: 0 },
-      { ...ok, amount: 'abc' },
-      { currency: 'EGP', date: today() },
-      { ...ok, currency: 'EG' },
-      { ...ok, date: 'not a date' },
-      { ...ok, date: new Date(Date.now() + 3 * 24 * HOUR).toISOString() },
-    ]) {
-      await pay(fine.id, 'T2003', bad).expect(400);
-    }
-    await pay('000000000000000000000000', 'T2003', ok).expect(404);
-    await pay('nope', 'T2003', ok).expect(404);
+  it('R12: unknown or malformed fine id returns 404', async () => {
+    await pay('000000000000000000000000', 'T2003').expect(404);
+    await pay('nope', 'T2003').expect(404);
   });
 
-  it('R12: a Finance Officer records the payment and the borrower is unblocked immediately', async () => {
+  it('R12: a Finance Officer records the payment (without B05 amount/currency/date) and the borrower is unblocked immediately', async () => {
     const [fine] = await myFines('S1002');
-    const res = await pay(fine.id, 'T2003', {
-      amount: fine.amountEgp,
-      currency: 'egp',
-      date: today(),
-    }).expect(200);
-    expect(res.body).toMatchObject({ paid: true, paidAmount: fine.amountEgp, paidCurrency: 'EGP' });
+    const fineModel = app.get<Model<Fine>>(getModelToken(Fine.name));
+    await fineModel.collection.updateOne(
+      { _id: new Types.ObjectId(fine.id) },
+      { $set: { paidAmount: 100, paidCurrency: 'EGP' } },
+    );
+    const res = await pay(fine.id, 'T2003').expect(200);
+    expect(res.body).toMatchObject({ paid: true });
     expect(res.body.paidAt).toBeDefined();
+    expect(res.body.paidAmount).toBeUndefined();
+    expect(res.body.paidCurrency).toBeUndefined();
     expect(await fines().isBlocked(userId.S1002)).toBe(false);
     await expect(fines().assertCanRequest(userId.S1002)).resolves.toBeUndefined();
 
@@ -136,7 +129,7 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
       .findOne({ userId: userId.S1002, type: 'FINE_PAID' });
     expect(note!.message).toMatch(/can make new borrow requests again/);
 
-    await pay(fine.id, 'T2003', { amount: 1, currency: 'EGP', date: today() }).expect(409);
+    await pay(fine.id, 'T2003').expect(409);
     // a paid fine is settled: later scheduler runs do not change it
     await advance(48);
     expect((await myFines('S1002'))[0].amountEgp).toBe(fine.amountEgp);
@@ -167,11 +160,7 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
       .expect(200);
     expect(unpaid.body).toHaveLength(1);
     expect(unpaid.body[0]).toMatchObject({ borrowerUniversityId: 'S1002', paid: false });
-    await pay(unpaid.body[0].id, 'T2004', {
-      amount: 150,
-      currency: 'EGP',
-      date: today(),
-    }).expect(200);
+    await pay(unpaid.body[0].id, 'T2004').expect(200);
     expect(await fines().isBlocked(userId.S1002)).toBe(false);
 
     const desk = await http().get('/fines?status=paid').set(as('T2001')).expect(200);

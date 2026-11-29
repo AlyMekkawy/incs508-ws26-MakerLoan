@@ -21,7 +21,6 @@ describe('Safety trainings API and permissions (R14, P4-03)', () => {
     deskToken = await tokenFor(app, 'T2001'); // Loan Desk
     financeToken = await tokenFor(app, 'T2003'); // Finance Officer
 
-    // Find items for testing
     const http = () => request(app.getHttpServer());
     const [printer] = (await http().get('/items?q=Prusa MK4')).body;
     const [drill] = (await http().get('/items?q=Cordless Drill')).body;
@@ -32,6 +31,40 @@ describe('Safety trainings API and permissions (R14, P4-03)', () => {
   afterAll(() => closeApp(app));
 
   const http = () => request(app.getHttpServer());
+
+  it('R14: Safety Officer can look up a user by universityId via /safety-trainings/lookup; non-safety roles get 403', async () => {
+    const res = await http()
+      .get('/safety-trainings/lookup?universityId=s1001')
+      .set('Authorization', `Bearer ${safetyOfficerToken}`)
+      .expect(200);
+    expect(res.body).toMatchObject({
+      universityId: 'S1001',
+      name: 'Sara Student',
+      role: 'STUDENT',
+    });
+    expect(res.body.passwordHash).toBeUndefined();
+
+    await http()
+      .get('/safety-trainings/lookup?universityId=S1001')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    await http()
+      .get('/safety-trainings/lookup?universityId=NOPE')
+      .set('Authorization', `Bearer ${safetyOfficerToken}`)
+      .expect(404);
+    await http()
+      .get('/safety-trainings/lookup')
+      .set('Authorization', `Bearer ${safetyOfficerToken}`)
+      .expect(400);
+
+    for (const tok of [studentToken, deskToken, financeToken]) {
+      await http()
+        .get('/safety-trainings/lookup?universityId=S1001')
+        .set('Authorization', `Bearer ${tok}`)
+        .expect(403);
+    }
+    await http().get('/safety-trainings/lookup?universityId=S1001').expect(401);
+  });
 
   it('R14: Safety Officer can record safety training with 201 (records who recorded it and when)', async () => {
     const res = await http()
@@ -47,12 +80,10 @@ describe('Safety trainings API and permissions (R14, P4-03)', () => {
     expect(res.body.recordedByUniversityId).toBe('T2002');
     expect(res.body.recordedAt).toBeDefined();
 
-    // Verify SafetyService.hasTraining is true
     const safetyService = app.get(SafetyService);
     const hasTraining = await safetyService.hasTraining(res.body.userId, printerItem.id);
     expect(hasTraining).toBe(true);
 
-    // Rule: training on printer does NOT mean training on drill
     const hasDrillTraining = await safetyService.hasTraining(res.body.userId, drillItem.id);
     expect(hasDrillTraining).toBe(false);
   });
@@ -120,14 +151,12 @@ describe('Safety trainings API and permissions (R14, P4-03)', () => {
     expect(Array.isArray(all.body)).toBe(true);
     expect(all.body.length).toBeGreaterThanOrEqual(1);
 
-    // Filter by universityId
     const s1001Only = await http()
       .get('/safety-trainings?universityId=S1001')
       .set('Authorization', `Bearer ${safetyOfficerToken}`);
     expect(s1001Only.status).toBe(200);
     expect(s1001Only.body.every((r: any) => r.universityId === 'S1001')).toBe(true);
 
-    // Filter by itemId
     const printerOnly = await http()
       .get(`/safety-trainings?itemId=${printerItem.id}`)
       .set('Authorization', `Bearer ${safetyOfficerToken}`);

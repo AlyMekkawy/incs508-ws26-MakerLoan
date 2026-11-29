@@ -3,6 +3,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import request from 'supertest';
 import { BorrowRequest, Fine, User } from '../src/database/schemas';
+import { ClockService } from '../src/clock/clock.service';
 import { closeApp, createApp, tokenFor } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -32,6 +33,7 @@ describe('P3-01 borrow request validation (R02, R08, R12, R15)', () => {
   });
 
   afterAll(() => closeApp(app));
+  afterEach(() => app.get(ClockService).reset());
 
   it('R08: a request for exactly maxBorrowDays is accepted', async () => {
     const caliper = items['Digital Caliper'];
@@ -81,7 +83,7 @@ describe('P3-01 borrow request validation (R02, R08, R12, R15)', () => {
     expect(res.body.message).toBe('Tripod is not available (currently reserved).');
   });
 
-  it('R08: end before start and bad dates are rejected with INVALID_DATES', async () => {
+  it('R08: end before start, impossible dates, and non-string dates are rejected with INVALID_DATES', async () => {
     const caliper = items['Digital Caliper'];
     const backwards = await post(student, {
       itemId: caliper.id,
@@ -95,6 +97,12 @@ describe('P3-01 borrow request validation (R02, R08, R12, R15)', () => {
     });
     const garbage = await post(student, { itemId: caliper.id, startDate: 'not-a-date' });
     expect(garbage.body).toMatchObject({ code: 'INVALID_DATES', message: 'startDate is invalid.' });
+    const feb30 = await post(student, { itemId: caliper.id, startDate: '2026-02-30' });
+    expect(feb30.status).toBe(400);
+    expect(feb30.body.code).toBe('INVALID_DATES');
+    const boolDate = await post(student, { itemId: caliper.id, startDate: true as any });
+    expect(boolDate.status).toBe(400);
+    expect(boolDate.body.code).toBe('INVALID_DATES');
     const noItem = await post(student, { startDate: day(1) });
     expect(noItem.status).toBe(400);
     expect(noItem.body.code).toBe('INVALID_ITEM');
@@ -122,6 +130,29 @@ describe('P3-01 borrow request validation (R02, R08, R12, R15)', () => {
     } finally {
       await fines.deleteOne({ _id: fine._id });
     }
+  });
+
+  it('R12: an overdue loan blocks new requests immediately even before the 1-minute cron ticks', async () => {
+    const loan = await http()
+      .post('/loans/checkout')
+      .set(auth(desk))
+      .send({ borrowerUniversityId: 'T2005', itemId: items['Arduino Uno Kit'].id })
+      .expect(201);
+    app.get(ClockService).advanceHours(15 * 24); // past 14-day maxBorrowDays without /demo/advance-time
+    const blocked = await post(otherStudent, {
+      itemId: items['Digital Caliper'].id,
+      startDate: day(15),
+      endDate: day(16),
+    });
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe('FINE_BLOCKED');
+
+    // Clean up loan and fine so subsequent tests are unaffected
+    await http().post(`/loans/${loan.body.id}/return`).set(auth(desk)).expect(200);
+    const fine = await app
+      .get<Model<Fine>>(getModelToken(Fine.name))
+      .findOne({ loanId: loan.body.id });
+    if (fine) await app.get<Model<Fine>>(getModelToken(Fine.name)).deleteOne({ _id: fine._id });
   });
 
   it('R08: each rejection reason has a distinct code and message', async () => {

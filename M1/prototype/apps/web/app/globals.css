@@ -323,9 +323,6 @@ form.inline {
 form.inline input[type='number'] {
   width: 90px;
 }
-form.inline input[name='currency'] {
-  width: 64px;
-}
 
 /* ---------- buttons ---------- */
 button {

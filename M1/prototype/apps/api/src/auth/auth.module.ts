@@ -6,13 +6,21 @@ import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { RolesGuard } from './roles.guard';
 
+export function getJwtSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const secret = env.JWT_SECRET;
+  if (env.NODE_ENV === 'production' && (!secret || secret.length < 32)) {
+    throw new Error('JWT_SECRET must be set to at least 32 characters in production.');
+  }
+  return secret || 'dev-only-secret';
+}
+
 @Global()
 @Module({
   imports: [
     JwtModule.registerAsync({
       global: true,
       useFactory: () => ({
-        secret: process.env.JWT_SECRET || 'dev-only-secret',
+        secret: getJwtSecret(),
         signOptions: { expiresIn: '8h' },
       }),
     }),

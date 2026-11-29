@@ -2,6 +2,9 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { closeApp, createApp, tokenFor } from './helpers';
 
+const day = (offset: number) =>
+  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
 describe('R15 end-to-end check: safety-item request rejection and acceptance', () => {
   let app: INestApplication;
   let studentToken: string;
@@ -32,7 +35,7 @@ describe('R15 end-to-end check: safety-item request rejection and acceptance', (
     const res = await http()
       .post('/requests')
       .set('Authorization', `Bearer ${studentToken}`)
-      .send({ itemId: safetyItem.id });
+      .send({ itemId: safetyItem.id, startDate: day(0), endDate: day(1) });
 
     expect(res.status).toBe(403);
     expect(res.body.code).toBe('SAFETY_TRAINING_REQUIRED');
@@ -54,7 +57,7 @@ describe('R15 end-to-end check: safety-item request rejection and acceptance', (
     const reqRes = await http()
       .post('/requests')
       .set('Authorization', `Bearer ${studentToken}`)
-      .send({ itemId: safetyItem.id });
+      .send({ itemId: safetyItem.id, startDate: day(0), endDate: day(1) });
 
     expect(reqRes.status).toBe(201);
     expect(reqRes.body.status).toBe('PENDING');
@@ -70,7 +73,7 @@ describe('R15 end-to-end check: safety-item request rejection and acceptance', (
     const res = await http()
       .post('/requests')
       .set('Authorization', `Bearer ${studentToken}`)
-      .send({ itemId: cnc.id });
+      .send({ itemId: cnc.id, startDate: day(0), endDate: day(1) });
 
     expect(res.status).toBe(403);
     expect(res.body.code).toBe('SAFETY_TRAINING_REQUIRED');
@@ -84,7 +87,7 @@ describe('R15 end-to-end check: safety-item request rejection and acceptance', (
     const res = await http()
       .post('/requests')
       .set('Authorization', `Bearer ${studentToken}`)
-      .send({ itemId: nonSafetyItem.id });
+      .send({ itemId: nonSafetyItem.id, startDate: day(0), endDate: day(1) });
 
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('PENDING');

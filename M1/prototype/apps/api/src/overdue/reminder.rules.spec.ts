@@ -19,6 +19,14 @@ describe('remindersDue (R11, P3: 4 days and 12 hours before the deadline)', () =
     expect(remindersDue(loan(), at(4 * DAY + 1))).toEqual([]);
   });
 
+  it.each([
+    [4 * DAY, Reminder.FOUR_DAYS],
+    [12 * HOUR, Reminder.TWELVE_HOURS],
+  ] as const)('sends the reminder when checkout coincides with its offset', (offset, reminder) => {
+    const checkout = at(offset);
+    expect(remindersDue(loan({ checkedOutAt: checkout }), checkout)).toEqual([reminder]);
+  });
+
   it('R11: the 4-day reminder is due from exactly dueAt - 4 days', () => {
     expect(remindersDue(loan(), at(4 * DAY))).toEqual([Reminder.FOUR_DAYS]);
     expect(remindersDue(loan(), at(2 * DAY))).toEqual([Reminder.FOUR_DAYS]);

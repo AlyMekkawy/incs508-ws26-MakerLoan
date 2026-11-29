@@ -31,6 +31,6 @@
 cd M1/prototype
 npm install
 npm run dev        # API on http://localhost:4000, Web on http://localhost:3000
-npm test           # Runs all 19 test suites (96 tests)
+npm test           # API unit and integration tests
+npm run test:e2e   # Browser tests against a throwaway database
 ```
-

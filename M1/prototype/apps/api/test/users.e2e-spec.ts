@@ -32,6 +32,8 @@ describe('Role assignment (R04)', () => {
     expect(res.body.role).toBe('LOAN_DESK');
     const after = await tokenFor(app, 'T2005');
     await http().get('/loans').set('Authorization', `Bearer ${after}`).expect(200);
+    await setRole(staff.id, 'STUDENT').expect(200);
+    await http().get('/loans').set('Authorization', `Bearer ${after}`).expect(403);
   });
 
   it('R04: an elevated role for a student ID is refused', async () => {
@@ -44,6 +46,7 @@ describe('Role assignment (R04)', () => {
   it('R04: unknown role is refused, non-admin gets 403', async () => {
     const staff = await findUser('T2005');
     await setRole(staff.id, 'LECTURER').expect(400);
+    await setRole(staff.id, 'FINANCE_OFFICER').expect(400);
     const desk = await tokenFor(app, 'T2001');
     await setRole(staff.id, 'IT_ADMIN', desk).expect(403);
     await http().get('/users').set('Authorization', `Bearer ${desk}`).expect(403);

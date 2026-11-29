@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, Types } from 'mongoose';
+import { isValidObjectId, Model, mongo, Types } from 'mongoose';
 import { Item, SafetyTraining, SafetyTrainingDoc, User } from '../database/schemas';
 import type { AuthUser } from '../auth/auth.service';
 
@@ -53,11 +53,33 @@ export class SafetyService {
   }
 
   /**
+   * R14 / SRS 3.1: Safety Officer looks up a user by university ID before recording training.
+   */
+  async lookupUser(universityId?: unknown) {
+    if (typeof universityId !== 'string' || !universityId.trim()) {
+      throw new BadRequestException('universityId is required.');
+    }
+    const id = universityId.trim().toUpperCase();
+    const user = await this.users.findOne({ universityId: id });
+    if (!user) {
+      throw new NotFoundException(`No user with university ID ${id}.`);
+    }
+    return {
+      id: user.id,
+      universityId: user.universityId,
+      idType: user.idType,
+      name: user.name,
+      role: user.role,
+    };
+  }
+
+  /**
    * R14: Safety Officer records a user's completed safety training for an item.
    * Records who recorded it and when.
    */
   async recordTraining(body: RecordTrainingBody, officer: AuthUser) {
-    const universityId = body?.universityId?.trim().toUpperCase();
+    const universityId =
+      typeof body?.universityId === 'string' ? body.universityId.trim().toUpperCase() : '';
     if (!universityId) {
       throw new BadRequestException('universityId is required.');
     }
@@ -66,7 +88,7 @@ export class SafetyService {
       throw new NotFoundException(`No user with university ID ${universityId}.`);
     }
 
-    if (!body?.itemId || !isValidObjectId(body.itemId)) {
+    if (typeof body?.itemId !== 'string' || !isValidObjectId(body.itemId)) {
       throw new BadRequestException('itemId is required and must be a valid ID.');
     }
     const item = await this.items.findById(body.itemId);
@@ -74,19 +96,20 @@ export class SafetyService {
       throw new NotFoundException(`Item ${body.itemId} not found.`);
     }
 
-    const existing = await this.trainings.findOne({ userId: user._id, itemId: item._id });
-    if (existing) {
-      throw new ConflictException('Safety training already recorded for this user and item.');
+    try {
+      const record = await this.trainings.create({
+        userId: user._id,
+        itemId: item._id,
+        recordedById: new Types.ObjectId(officer.id),
+        recordedAt: new Date(),
+      });
+      return (await this.present([record]))[0];
+    } catch (error) {
+      if (error instanceof mongo.MongoServerError && error.code === 11000) {
+        throw new ConflictException('Safety training already recorded for this user and item.');
+      }
+      throw error;
     }
-
-    const record = await this.trainings.create({
-      userId: user._id,
-      itemId: item._id,
-      recordedById: new Types.ObjectId(officer.id),
-      recordedAt: new Date(),
-    });
-
-    return (await this.present([record]))[0];
   }
 
   /**
@@ -94,18 +117,27 @@ export class SafetyService {
    */
   async list(query: SafetyQuery) {
     const filter: Record<string, unknown> = {};
-    if (query?.universityId) {
-      const user = await this.users.findOne({
-        universityId: query.universityId.trim().toUpperCase(),
-      });
-      if (!user) return [];
-      filter.userId = user._id;
-    }
-    if (query?.itemId) {
-      if (!isValidObjectId(query.itemId)) {
-        throw new BadRequestException('Invalid itemId.');
+    if (query?.universityId !== undefined) {
+      if (typeof query.universityId !== 'string') {
+        throw new BadRequestException('universityId must be a string.');
       }
-      filter.itemId = new Types.ObjectId(query.itemId);
+      const trimmed = query.universityId.trim().toUpperCase();
+      if (trimmed) {
+        const user = await this.users.findOne({ universityId: trimmed });
+        if (!user) return [];
+        filter.userId = user._id;
+      }
+    }
+    if (query?.itemId !== undefined) {
+      if (typeof query.itemId !== 'string') {
+        throw new BadRequestException('itemId must be a string.');
+      }
+      if (query.itemId.trim()) {
+        if (!isValidObjectId(query.itemId)) {
+          throw new BadRequestException('Invalid itemId.');
+        }
+        filter.itemId = new Types.ObjectId(query.itemId);
+      }
     }
 
     const records = await this.trainings.find(filter).sort({ recordedAt: -1 });

@@ -1,26 +1,39 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Item, STATUS_LABEL, StatusBadge, ItemStatus } from '@/lib/items';
 import { categoryIcon, ReqTag } from '@/lib/ui';
 
-export default function CataloguePage() {
+export default function CataloguePageWrapper() {
+  return (
+    <Suspense fallback={<p className="muted">Loading…</p>}>
+      <CataloguePage />
+    </Suspense>
+  );
+}
+
+function CataloguePage() {
   const { loading } = useAuth();
+  const searchParams = useSearchParams();
+  const urlCategory = searchParams.get('category') ?? '';
   const [items, setItems] = useState<Item[] | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [q, setQ] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState(urlCategory);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     api<string[]>('/items/categories').then(setCategories, () => {});
-    // Home page links here with ?category=
-    setCategory(new URLSearchParams(window.location.search).get('category') ?? '');
   }, []);
+
+  useEffect(() => {
+    setCategory(urlCategory);
+  }, [urlCategory]);
 
   useEffect(() => {
     if (loading) return; // wait so the token (if any) is sent
@@ -93,7 +106,6 @@ export default function CataloguePage() {
                 {it.requiresSafetyBriefing && (
                   <span className="tag tag-warn">⚠ Safety briefing</span>
                 )}
-                <span className="tag">{it.takeHome ? '🏠 Take home' : 'Makerspace only'}</span>
               </div>
               <div className="item-card-foot">
                 <span className="muted">Max {it.maxBorrowDays} d</span>

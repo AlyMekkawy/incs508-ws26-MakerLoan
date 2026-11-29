@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { ClockService } from '../clock/clock.service';
 import { RemindersService } from './reminders.service';
 import { FinesService } from './fines.service';
+import { ItemsService } from '../items/items.service';
 
 export interface CheckResult {
   remindersSent: number;
@@ -20,6 +21,7 @@ export class LoanMonitorService implements OnApplicationBootstrap {
     private clock: ClockService,
     private reminders: RemindersService,
     private fines: FinesService,
+    private items: ItemsService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -43,8 +45,15 @@ export class LoanMonitorService implements OnApplicationBootstrap {
     return this.running;
   }
 
+  /** A clock advance needs a pass that starts after the new time is set. */
+  async runAfterClockAdvance(): Promise<CheckResult> {
+    if (this.running) await this.running;
+    return this.runChecks();
+  }
+
   private async check(): Promise<CheckResult> {
     const now = this.clock.now();
+    await this.items.releaseExpiredReservations();
     const remindersSent = await this.reminders.sendDueReminders(now); // R11
     const markedOverdue = await this.fines.markOverdue(now); // R12
     const finesUpdated = await this.fines.refreshFines(now); // R13

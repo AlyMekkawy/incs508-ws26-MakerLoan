@@ -49,8 +49,26 @@ describe('Auth (R01)', () => {
     await signup({ universityId: 'S1001' }).expect(409);
   });
 
-  it('rejects a wrong password and a missing token', async () => {
+  it('registers a university ID only once when two submissions overlap', async () => {
+    const results = await Promise.all([
+      signup({ universityId: 'N500' }),
+      signup({ universityId: ' n500 ' }),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+  });
+
+  it('rejects invalid email and short password with 400', async () => {
+    await signup({ universityId: 'N400', email: 'not-an-email' }).expect(400);
+    await signup({ universityId: 'N401', password: 'short' }).expect(400);
+  });
+
+  it('rejects a wrong password, non-string NoSQL payloads, and a missing token', async () => {
     await http().post('/auth/login').send({ universityId: 'S1001', password: 'nope' }).expect(401);
+    await http()
+      .post('/auth/login')
+      .send({ universityId: { $ne: '' }, password: { $ne: '' } })
+      .expect(401);
+    await signup({ universityId: { $ne: '' } }).expect(400);
     await http().get('/auth/me').expect(401);
   });
 

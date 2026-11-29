@@ -22,12 +22,11 @@ interface DeskRequest {
   createdAt: string;
 }
 
-type Filter = 'PENDING' | 'APPROVED' | 'DENIED' | 'CANCELLED' | 'ALL';
+type Filter = 'PENDING' | 'APPROVED' | 'DENIED' | 'ALL';
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'PENDING', label: 'Pending' },
   { value: 'APPROVED', label: 'Approved' },
   { value: 'DENIED', label: 'Denied' },
-  { value: 'CANCELLED', label: 'Cancelled' },
   { value: 'ALL', label: 'All' },
 ];
 
@@ -104,17 +103,6 @@ function DeskRequests() {
     if (ok) closeDeny();
   }
 
-  function cancel(r: DeskRequest) {
-    if (!confirm(`Cancel the approved request for ${r.itemName}? The item becomes AVAILABLE.`)) {
-      return;
-    }
-    act(
-      r.id,
-      () => api(`/requests/${r.id}/cancel`, { method: 'POST' }),
-      `Cancelled: ${r.itemName} is AVAILABLE again and ${r.universityId} has been notified.`,
-    );
-  }
-
   function openDeny(id: string) {
     setDenyId(id);
     setDenyReason('');
@@ -134,8 +122,7 @@ function DeskRequests() {
       </h1>
       <p className="muted">
         Approving sets the item to RESERVED for the borrower. Denying needs a reason. Both notify
-        the borrower, and decisions are final. An approved request nobody picked up can be
-        cancelled, which makes the item available again.
+        the borrower, and decisions are final.
       </p>
 
       <div role="tablist" style={{ display: 'flex', gap: 8, margin: '16px 0', flexWrap: 'wrap' }}>
@@ -234,17 +221,6 @@ function DeskRequests() {
                         </Button>
                       </div>
                     </form>
-                  )}
-                  {r.status === 'APPROVED' && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      loading={busyId === r.id}
-                      disabled={!!busyId}
-                      onClick={() => cancel(r)}
-                    >
-                      Cancel (not picked up)
-                    </Button>
                   )}
                   {r.status === 'DENIED' && (
                     <span className="muted">Reason: {r.decisionReason}</span>
