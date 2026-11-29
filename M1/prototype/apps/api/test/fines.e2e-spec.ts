@@ -2,10 +2,9 @@ import { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import request from 'supertest';
 import { Model, Types } from 'mongoose';
-import { Fine, Loan, Notification, User } from '../src/database/schemas';
+import { Fine, Notification, User } from '../src/database/schemas';
 import { ClockService } from '../src/clock/clock.service';
 import { FinesService } from '../src/overdue/fines.service';
-import { calculateFine } from '../src/fines/fine.calculator';
 import { closeApp, createApp, tokenFor } from './helpers';
 
 describe('Overdue marking, request blocking and fines (R12, R13)', () => {
@@ -45,11 +44,13 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
   afterAll(() => closeApp(app));
   afterEach(() => app.get(ClockService).reset());
 
-  it('R12: the seeded overdue loan (S1002) has its fine from start-up, using calculateFine', async () => {
-    const [fine] = await myFines('S1002');
-    const loan = await app.get<Model<Loan>>(getModelToken(Loan.name)).findById(fine.loanId);
-    expect(fine.amountEgp).toBe(calculateFine(loan!.dueAt, new Date()));
-    expect(fine.amountEgp).toBeGreaterThanOrEqual(150);
+  it('R12: startup records the seeded overdue loan fine before the borrower opens My fines', async () => {
+    const fineModel = app.get<Model<Fine>>(getModelToken(Fine.name));
+    const fine = await fineModel.findOne({ borrowerId: userId.S1002 });
+    expect(fine).toMatchObject({ amountEgp: 200, lateDays: 3 });
+    expect(await myFines('S1002')).toContainEqual(
+      expect.objectContaining({ id: String(fine!._id), itemName: 'Digital Multimeter' }),
+    );
     expect(await fines().isBlocked(userId.S1002)).toBe(true);
   });
 
