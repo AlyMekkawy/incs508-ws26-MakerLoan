@@ -63,6 +63,3 @@ describe('GPS location is Safety Officer (+ IT Admin) only (R03)', () => {
     expect(await streamText(base, itemId, tokens[who], bump)).toMatch(/"gpsLat":\d/);
   });
 });
-
-/* REVIEW (R03, GPS rule): adequate. List, detail and SSE stream are checked for every role.
-   No changes. Passes. */

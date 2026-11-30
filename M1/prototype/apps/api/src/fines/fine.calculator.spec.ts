@@ -27,6 +27,3 @@ describe('calculateFine (R13, P4: 100 EGP first late day, +50 each additional da
     expect(fineForLateDays(0)).toBe(0);
   });
 });
-
-/* REVIEW (R13): strong P4 boundary table (deadline, 1 ms, 24 h, 25 h, day 7, day 8).
-   No changes. Passes. */

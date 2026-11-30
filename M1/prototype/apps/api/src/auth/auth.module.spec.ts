@@ -14,5 +14,3 @@ describe('getJwtSecret', () => {
     );
   });
 });
-
-/* REVIEW (security config): not a requirement test; no changes. Passes. */

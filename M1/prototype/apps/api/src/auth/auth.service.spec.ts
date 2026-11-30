@@ -116,6 +116,3 @@ describe('AuthService (R01, R04 unit)', () => {
     await expect(svc.me('missing')).rejects.toBeInstanceOf(UnauthorizedException);
   });
 });
-
-/* REVIEW (R01, R04 unit): adequate with a mocked model; end-to-end behaviour is in auth.e2e.
-   No changes. Passes. */

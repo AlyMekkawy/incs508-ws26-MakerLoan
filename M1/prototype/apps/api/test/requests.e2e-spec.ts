@@ -133,6 +133,3 @@ describe('Borrow Requests API (R08, R10)', () => {
     expect(deniedNotif.message).toContain('Maintenance scheduled');
   });
 });
-
-/* REVIEW (R08, R10): adequate smoke coverage; the detailed cases are in requests-validation and
-   requests-decisions. No changes. Passes. */

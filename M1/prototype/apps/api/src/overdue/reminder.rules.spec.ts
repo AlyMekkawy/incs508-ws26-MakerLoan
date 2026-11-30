@@ -60,5 +60,3 @@ describe('remindersDue (R11, P3: 4 days and 12 hours before the deadline)', () =
     expect(remindersDue(short, at(12 * HOUR))).toEqual([Reminder.TWELVE_HOURS]);
   });
 });
-
-/* REVIEW (R11): strong pure-rule coverage of both P3 offsets and edge cases. No changes. Passes. */

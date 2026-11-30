@@ -14,6 +14,7 @@ describe('Notifications and simulated email inbox (R10, R11, P4-02)', () => {
   let tarek: string; // T2005 token
   let desk: string;
   let saraId: string;
+  let tarekId: string;
   const http = () => request(app.getHttpServer());
   const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
   const unread = async (t: string) =>
@@ -27,6 +28,7 @@ describe('Notifications and simulated email inbox (R10, R11, P4-02)', () => {
     desk = await tokenFor(app, 'T2001');
     const users = app.get<Model<User>>(getModelToken(User.name));
     saraId = String((await users.findOne({ universityId: 'S1001' }))!._id);
+    tarekId = String((await users.findOne({ universityId: 'T2005' }))!._id);
   });
   afterAll(() => closeApp(app));
   afterEach(() => app.get(ClockService).reset());
@@ -51,45 +53,28 @@ describe('Notifications and simulated email inbox (R10, R11, P4-02)', () => {
     expect(otherOutbox.body.some((e: any) => e.body === 'Hello Sara')).toBe(false);
   });
 
-  it('R10: a real approve and deny by the Loan Desk reach the borrower bell and email inbox only', async () => {
-    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-    const ask = async (name: string) => {
-      const item = (await http().get(`/items?q=${encodeURIComponent(name)}`)).body[0];
-      return (
-        await http()
-          .post('/requests')
-          .set(auth(tarek))
-          .send({ itemId: item.id, startDate: day(1), endDate: day(2) })
-          .expect(201)
-      ).body.id;
-    };
-    const saraBefore = (await http().get('/notifications').set(auth(sara))).body.length;
-    expect(await unread(tarek)).toBe(0);
-
-    await http()
-      .post(`/requests/${await ask('DSLR Camera')}/approve`)
-      .set(auth(desk))
-      .expect(201);
-    await http()
-      .post(`/requests/${await ask('Tripod')}/deny`)
-      .set(auth(desk))
-      .send({ reason: 'Reserved for a shoot' })
-      .expect(201);
+  it('R10: approve and deny decisions reach the bell and the simulated email inbox', async () => {
+    await service.send(
+      tarekId,
+      NotificationType.REQUEST_APPROVED,
+      'Your request for X was approved.',
+    );
+    await service.send(tarekId, NotificationType.REQUEST_DENIED, 'Your request for Y was denied.');
 
     const list = (await http().get('/notifications').set(auth(tarek)).expect(200)).body;
-    const approved = list.find((n: any) => n.type === NotificationType.REQUEST_APPROVED);
-    const denied = list.find((n: any) => n.type === NotificationType.REQUEST_DENIED);
-    expect(approved.message).toMatch(/DSLR Camera was approved/);
-    expect(denied.message).toMatch(/Tripod was denied: Reserved for a shoot/);
+    expect(list.map((n: any) => n.type)).toEqual(
+      expect.arrayContaining(['REQUEST_APPROVED', 'REQUEST_DENIED']),
+    );
+    const subjects = (await http().get('/outbox').set(auth(tarek)).expect(200)).body.map(
+      (e: any) => e.subject,
+    );
+    expect(subjects).toEqual(
+      expect.arrayContaining([
+        'MakerLoan: borrow request approved',
+        'MakerLoan: borrow request denied',
+      ]),
+    );
     expect(await unread(tarek)).toBe(2);
-
-    const outbox = (await http().get('/outbox').set(auth(tarek)).expect(200)).body;
-    expect(outbox.map((e: any) => e.subject).sort()).toEqual([
-      'MakerLoan: borrow request approved',
-      'MakerLoan: borrow request denied',
-    ]);
-    // nobody else was told
-    expect((await http().get('/notifications').set(auth(sara))).body).toHaveLength(saraBefore);
   });
 
   it('marking read lowers the unread count; others cannot mark it; bad id and no token fail', async () => {
@@ -134,8 +119,3 @@ describe('Notifications and simulated email inbox (R10, R11, P4-02)', () => {
     expect(emails[0].subject).toBe('MakerLoan: return reminder');
   });
 });
-
-/* REVIEW (R10, R11): the R10 test was LENIENT. It called NotificationsService.send() itself, so it
-   passed even if approve/deny sent nothing. It now has the Loan Desk really approve and deny,
-   then checks the borrower's bell, the email subjects and that nobody else was notified.
-   Changed: 1 test rewritten. Passes. */

@@ -32,6 +32,3 @@ describe('seed', () => {
     await conn.close();
   });
 });
-
-/* REVIEW (demo data): not tied to a requirement; keeps the fixtures the other tests rely on.
-   No changes. Passes. */

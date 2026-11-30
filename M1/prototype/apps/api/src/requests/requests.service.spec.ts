@@ -172,7 +172,3 @@ describe('RequestsService (R02, R08, R10, R12, R15 unit)', () => {
     );
   });
 });
-
-/* REVIEW (R08, R12, R15 unit): adequate. Fines and safety are mocked to pass by default, so
-   these tests cannot show those rules hold; requests-validation and requests-safety e2e do.
-   No changes. Passes. */

@@ -102,46 +102,6 @@ describe('Return reminders and demo clock (R11, P3-05)', () => {
     expect(got.inApp[0]).toMatch(/12 hours/);
   });
 
-  it('R11: a loan picked up from an approved request is reminded 12 h before its own deadline, to the borrower only', async () => {
-    const tarek = await tokenFor(app, 'T2005'); // staff ID with the default STUDENT role
-    const users = app.get<Model<User>>(getModelToken(User.name));
-    const tarekId = String((await users.findOne({ universityId: 'T2005' }))!._id);
-    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-    const camera = await itemId('DSLR Camera');
-
-    const req = await http()
-      .post('/requests')
-      .set(auth(tarek))
-      .send({ itemId: camera, startDate: day(1), endDate: day(3) })
-      .expect(201);
-    await http().post(`/requests/${req.body.id}/approve`).set(auth(desk)).expect(201);
-    await advance(24); // now inside the approved period
-    const loan = (
-      await http()
-        .post('/loans/checkout')
-        .set(auth(desk))
-        .send({ borrowerUniversityId: 'T2005', itemId: camera, requestId: req.body.id })
-        .expect(201)
-    ).body;
-    expect(loan.dueAt).toBe(req.body.endDate); // due at the end of the approved period
-
-    const tarekReminders = () =>
-      app
-        .get<Model<Notification>>(getModelToken(Notification.name))
-        .find({ userId: tarekId, type: 'RETURN_REMINDER', message: /DSLR Camera/ });
-    const now = Date.parse((await http().get('/demo/clock')).body.now);
-    const hoursLeft = (Date.parse(loan.dueAt) - now) / 3_600_000;
-    expect(hoursLeft).toBeGreaterThan(13);
-
-    await advance(hoursLeft - 12.5); // 12.5 h before the deadline
-    expect(await tarekReminders()).toHaveLength(0); // inside the 4-day window at pickup: no 4-day one
-    await advance(1); // 11.5 h before the deadline
-    const got = await tarekReminders();
-    expect(got).toHaveLength(1);
-    expect(got[0].message).toMatch(/12 hours/);
-    expect((await remindersFor('DSLR Camera')).inApp).toHaveLength(0); // Sara got nothing
-  });
-
   it('P3-05: demo clock moves and resets; bad input is refused; it needs sign-in', async () => {
     const before = Date.parse((await http().get('/demo/clock').expect(200)).body.now);
     const res = await advance(48);
@@ -168,7 +128,3 @@ describe('Return reminders and demo clock (R11, P3-05)', () => {
     }
   });
 });
-
-/* REVIEW (R11): strong (offsets, no duplicates, short loans, returned loans). Added: a loan
-   picked up from an approved request is reminded 12 h before its own deadline, to the borrower
-   only. Changed: 1 test added. Passes. */

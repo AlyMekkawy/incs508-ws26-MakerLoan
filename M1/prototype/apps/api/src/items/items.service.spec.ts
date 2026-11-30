@@ -90,5 +90,3 @@ describe('ItemsService (R06, R03 GPS unit)', () => {
     expect(emitted).toEqual([updatedDoc]);
   });
 });
-
-/* REVIEW (R06, GPS unit): adequate. No changes. Passes. */

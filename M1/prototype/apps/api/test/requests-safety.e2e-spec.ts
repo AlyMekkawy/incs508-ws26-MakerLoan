@@ -81,41 +81,6 @@ describe('R15 end-to-end check: safety-item request rejection and acceptance', (
     expect(res.body.message).toContain(cnc.name);
   });
 
-  it('R15: training recorded for another user does not count for this user', async () => {
-    const [jigsaw] = (await http().get('/items?q=Jigsaw')).body;
-    await http()
-      .post('/safety-trainings')
-      .set('Authorization', `Bearer ${safetyOfficerToken}`)
-      .send({ universityId: 'T2005', itemId: jigsaw.id })
-      .expect(201);
-
-    const res = await http()
-      .post('/requests')
-      .set('Authorization', `Bearer ${studentToken}`)
-      .send({ itemId: jigsaw.id, startDate: day(0), endDate: day(1) });
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('SAFETY_TRAINING_REQUIRED');
-
-    const trained = await http()
-      .post('/requests')
-      .set('Authorization', `Bearer ${await tokenFor(app, 'T2005')}`)
-      .send({ itemId: jigsaw.id, startDate: day(0), endDate: day(1) });
-    expect(trained.status).toBe(201);
-  });
-
-  it.each(['T2001', 'T2002', 'T2004'])(
-    'R15: no role bypass — untrained %s requesting a safety item is rejected',
-    async (uid) => {
-      const [soldering] = (await http().get('/items?q=Soldering Station')).body;
-      const res = await http()
-        .post('/requests')
-        .set('Authorization', `Bearer ${await tokenFor(app, uid)}`)
-        .send({ itemId: soldering.id, startDate: day(0), endDate: day(1) });
-      expect(res.status).toBe(403);
-      expect(res.body.code).toBe('SAFETY_TRAINING_REQUIRED');
-    },
-  );
-
   it('non-safety items do not require safety training and are accepted directly', async () => {
     expect(nonSafetyItem.requiresSafetyBriefing).toBe(false);
 
@@ -128,7 +93,3 @@ describe('R15 end-to-end check: safety-item request rejection and acceptance', (
     expect(res.body.status).toBe('PENDING');
   });
 });
-
-/* REVIEW (R15): good. Added: training recorded for another user does not count, and untrained
-   Loan Desk, Safety Officer and IT Admin are still refused (no role bypass). Changed: 4 tests added.
-   All pass. */

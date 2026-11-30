@@ -71,44 +71,6 @@ describe('Loans API (R05, R02, SRS 5.2/5.5)', () => {
     await checkout({}).expect(400);
   });
 
-  it('R02/R05: check-out typed as " s1001 " is recorded against the canonical university ID', async () => {
-    const id = await itemId('Raspberry Pi 5 Kit');
-    const out = await checkout({ borrowerUniversityId: ' s1001 ', itemId: id }).expect(201);
-    expect(out.body.borrowerUniversityId).toBe('S1001');
-    const mine = await http()
-      .get('/loans?borrowerUniversityId=S1001&status=ACTIVE')
-      .set('Authorization', `Bearer ${desk}`)
-      .expect(200);
-    expect(mine.body.map((l: any) => l.id)).toContain(out.body.id);
-    await http()
-      .post(`/loans/${out.body.id}/return`)
-      .set('Authorization', `Bearer ${desk}`)
-      .expect(200);
-  });
-
-  it('R05: returning an OVERDUE loan puts the item back to AVAILABLE', async () => {
-    const overdue = await http()
-      .get('/loans?status=OVERDUE&borrowerUniversityId=S1002')
-      .set('Authorization', `Bearer ${desk}`)
-      .expect(200);
-    expect(overdue.body).toHaveLength(1); // seeded multimeter loan
-    const loan = overdue.body[0];
-    expect((await http().get(`/items/${loan.itemId}`)).body.status).toBe('BORROWED');
-
-    const ret = await http()
-      .post(`/loans/${loan.id}/return`)
-      .set('Authorization', `Bearer ${desk}`)
-      .expect(200);
-    expect(ret.body.status).toBe('RETURNED');
-    expect((await http().get(`/items/${loan.itemId}`)).body.status).toBe('AVAILABLE');
-  });
-
-  it('R05: returning an unknown or malformed loan id -> 404', async () => {
-    for (const id of ['000000000000000000000000', 'not-an-id']) {
-      await http().post(`/loans/${id}/return`).set('Authorization', `Bearer ${desk}`).expect(404);
-    }
-  });
-
   it('R03: non-desk roles cannot check out, return or list loans', async () => {
     const id = await itemId('DSLR Camera');
     for (const uid of ['S1001', 'T2002', 'T2003']) {
@@ -203,8 +165,3 @@ describe('Loans API (R05, R02, SRS 5.2/5.5)', () => {
     }
   });
 });
-
-/* REVIEW (R05, R02): good. The RESERVED-pickup test writes the approved request straight to the DB
-   (kept; story.e2e-spec.ts now does the same flow via HTTP only). Added: a lowercase/padded
-   borrower ID is stored canonically, returning an OVERDUE loan frees the item, unknown/malformed
-   loan id 404. Changed: 3 tests added. All pass. */

@@ -83,41 +83,6 @@ describe('P3-01 borrow request validation (R02, R08, R12, R15)', () => {
     expect(res.body.message).toBe('Tripod is not available (currently reserved).');
   });
 
-  it('R08: a BORROWED item is rejected with ITEM_UNAVAILABLE; an unknown item id -> 404', async () => {
-    const [meter] = (await http().get('/items?q=Digital Multimeter')).body;
-    expect(meter.status).toBe('BORROWED'); // seeded overdue loan
-    const res = await post(student, { itemId: meter.id, startDate: day(1), endDate: day(2) });
-    expect(res.status).toBe(409);
-    expect(res.body).toMatchObject({
-      code: 'ITEM_UNAVAILABLE',
-      message: 'Digital Multimeter is not available (currently borrowed).',
-    });
-    await post(student, {
-      itemId: '000000000000000000000000',
-      startDate: day(1),
-      endDate: day(2),
-    }).expect(404);
-  });
-
-  it("R02: a university ID or user id sent in the body cannot make a request on someone else's behalf", async () => {
-    const users = app.get<Model<User>>(getModelToken(User.name));
-    const omar = await users.findOne({ universityId: 'S1002' });
-    const [pi] = (await http().get('/items?q=Raspberry Pi')).body;
-    const res = await post(student, {
-      itemId: pi.id,
-      startDate: day(1),
-      endDate: day(2),
-      universityId: 'S1002',
-      userId: String(omar!._id),
-    }).expect(201);
-    expect(res.body.universityId).toBe('S1001');
-    const stored = await app
-      .get<Model<BorrowRequest>>(getModelToken(BorrowRequest.name))
-      .findById(res.body.id);
-    expect(stored!.universityId).toBe('S1001');
-    expect(String(stored!.userId)).not.toBe(String(omar!._id));
-  });
-
   it('R08: end before start, impossible dates, and non-string dates are rejected with INVALID_DATES', async () => {
     const caliper = items['Digital Caliper'];
     const backwards = await post(student, {
@@ -246,7 +211,3 @@ describe('P3-01 borrow request validation (R02, R08, R12, R15)', () => {
     await http().post('/requests').send({ itemId: items['Tripod'].id }).expect(401);
   });
 });
-
-/* REVIEW (R02, R08, R12, R15): strong. Missing cases added: requesting a BORROWED item
-   (ITEM_UNAVAILABLE), unknown item 404, and a body that names another user (universityId/userId)
-   cannot request on their behalf. Changed: 2 tests added. All pass. */

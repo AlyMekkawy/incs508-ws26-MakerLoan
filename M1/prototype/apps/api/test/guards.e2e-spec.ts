@@ -96,6 +96,3 @@ describe('Guards (R03 deny-by-default, R02 CurrentUser)', () => {
     }
   });
 });
-
-/* REVIEW (R02, R03): adequate. Tests the guards with probe routes; the per-endpoint check is in
-   permissions.e2e-spec.ts. No changes. Passes. */
