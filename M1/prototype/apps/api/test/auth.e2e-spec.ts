@@ -45,6 +45,29 @@ describe('Auth (R01)', () => {
     expect(reg.body).toMatchObject({ idType: 'STAFF_ID', role: 'STUDENT' });
   });
 
+  it.each([undefined, '', 'student_id', 'Staff ID', 'NATIONAL_ID', 'LECTURER_ID', 42])(
+    'R01: idType %p is not a P1 type -> 400 and no account is created',
+    async (idType) => {
+      await signup({ universityId: 'N600', idType }).expect(400);
+      await http()
+        .post('/auth/login')
+        .send({ universityId: 'N600', password: 'password123' })
+        .expect(401);
+    },
+  );
+
+  it('R01/R04: a role sent in the sign-up body is ignored; the account starts as STUDENT', async () => {
+    const reg = await signup({ universityId: 'N700', idType: 'STAFF_ID', role: 'IT_ADMIN' }).expect(
+      201,
+    );
+    expect(reg.body.role).toBe('STUDENT');
+    const login = await http()
+      .post('/auth/login')
+      .send({ universityId: 'N700', password: 'password123' })
+      .expect(200);
+    await http().get('/users').set('Authorization', `Bearer ${login.body.accessToken}`).expect(403);
+  });
+
   it('rejects a duplicate university ID with 409', async () => {
     await signup({ universityId: 'S1001' }).expect(409);
   });
@@ -84,3 +107,7 @@ describe('Auth (R01)', () => {
     expect(found.body.map((u: any) => u.universityId)).toEqual(['T2005']);
   });
 });
+
+/* REVIEW (R01): solid; already refused PASSPORT. Missing cases added: missing/blank/lowercase/
+   unknown idType (7 cases) must leave no account behind, and a role smuggled into the sign-up body
+   must be ignored. Changed: 8 tests added. All pass. */

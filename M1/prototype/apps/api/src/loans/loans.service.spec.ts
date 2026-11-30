@@ -150,3 +150,6 @@ describe('LoansService (R05, SRS 5.2/5.5 unit)', () => {
     expect(out.status).toBe(LoanStatus.RETURNED);
   });
 });
+
+/* REVIEW (R05 unit): adequate. It has no case for the R12 fine block at check-out because the
+   service has no such rule (see fines.e2e). No changes. Passes. */

@@ -132,3 +132,6 @@ describe('FinesService (R12, R13 unit)', () => {
     expect(res.paid).toBe(true);
   });
 });
+
+/* REVIEW (R12, R13 unit): adequate; mocks only check that calls are wired. The real behaviour
+   is proven in fines.e2e and story.e2e. No changes. Passes. */

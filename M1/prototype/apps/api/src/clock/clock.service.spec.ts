@@ -18,3 +18,5 @@ describe('ClockService (unit)', () => {
     expect(Math.abs(clock.now().getTime() - Date.now())).toBeLessThan(100);
   });
 });
+
+/* REVIEW (demo clock unit): supports R11-R13 tests; no changes. Passes. */

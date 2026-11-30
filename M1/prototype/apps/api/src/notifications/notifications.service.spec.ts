@@ -70,3 +70,5 @@ describe('NotificationsService (R10, R11 unit)', () => {
     expect(res.read).toBe(true);
   });
 });
+
+/* REVIEW (R10, R11 unit): adequate for send/markRead plumbing. No changes. Passes. */
