@@ -53,6 +53,18 @@ export class FinesService implements FinesHook {
     );
   }
 
+  /** For POST /loans/checkout: the same R12 block, worded for the Loan Desk. */
+  async assertCanBorrow(userId: string | Types.ObjectId, universityId: string) {
+    await this.syncOverdue();
+    const unpaid = await this.fines.find({ borrowerId: userId, paidAt: null }, 'amountEgp');
+    if (!unpaid.length) return;
+    const total = unpaid.reduce((sum, f) => sum + f.amountEgp, 0);
+    throw new ForbiddenException(
+      `${universityId} has an unpaid overdue fine of ${total} EGP. Check-outs are blocked until ` +
+        `a Finance Officer records the payment.`,
+    );
+  }
+
   // ---- R12 + R13: scheduler steps --------------------------------------------------------
 
   private async syncOverdue() {

@@ -12,26 +12,30 @@
 2. No test passes leniently.
 3. Tests follow real user stories.
 
-**Rule:** if behaviour is wrong, the test stays strict and fails. Application code was **not** changed.
+**Rule:** if behaviour is wrong, the test stays strict and the application is fixed. Test assertions are never loosened to pass.
 
 ## Results
 
 | Suite | Before | After |
 | --- | --- | --- |
-| API (`npm test`) | 28 suites, 157 tests, all pass | 30 suites, **357 tests: 356 pass, 1 fails (expected)** |
-| Browser (`npm run test:e2e`) | 13 stories | **14 stories: 13 pass, 1 fails (expected)** |
+| API (`npm test`) | 28 suites, 157 tests, all pass | 30 suites, **358 tests, all pass** |
+| Browser (`npm run test:e2e`) | 13 stories | **14 stories, all pass** |
 | Lint (`eslint`, `prettier --check`) | clean | clean |
 
-### Defect found: R12, an unpaid fine does not stop a desk check-out
+### Defect found and fixed: R12, an unpaid fine did not stop a desk check-out
 
-R12 says a borrower with an overdue fine is blocked until the payment is recorded. `POST /requests` enforces this. `POST /loans/checkout` does not: `LoansService.checkout` never calls `FinesService`. A Loan Desk worker can therefore hand a new item straight to a fine-blocked borrower.
+R12 says a borrower with an overdue fine is blocked until the payment is recorded. `POST /requests` enforces this. `POST /loans/checkout` did not: `LoansService.checkout` never called `FinesService`. A Loan Desk worker could therefore hand a new item straight to a fine-blocked borrower.
 
-Two tests show this, and both are left failing on purpose:
+Two new tests caught this. Both failed until the app was fixed:
 
-- `fines.e2e-spec.ts` › *R12: the Loan Desk cannot check an item out directly to a borrower with an unpaid fine*. It expects 403 and receives 201.
-- `e2e/app.spec.ts` › *a borrower blocked by an unpaid fine cannot be handed an item at the desk either (R12)*. The page shows "Checked out Raspberry Pi 5 Kit to S1001" instead of a fine-block error.
+- `fines.e2e-spec.ts` › *R12: the Loan Desk cannot check an item out directly to a borrower with an unpaid fine*. It expected 403 and received 201.
+- `e2e/app.spec.ts` › *a borrower blocked by an unpaid fine cannot be handed an item at the desk either (R12)*. The page showed "Checked out Raspberry Pi 5 Kit to S1001" instead of a fine-block error.
 
-**Suggested fix (not applied):** in `LoansService.checkout`, call `FinesService.isBlocked(borrower._id)`, or the `assertCanRequest` path, before changing item status, and return 403 with the same message `POST /requests` uses.
+**Fix (in this PR):**
+- `FinesService.assertCanBorrow` brings overdue loans up to date, the same way `assertCanRequest` does. It then returns 403 with "`<ID>` has an unpaid overdue fine of X EGP. Check-outs are blocked until a Finance Officer records the payment."
+- `LoansService.checkout` calls it through the existing `FINES_SERVICE` hook. The call comes after the safety and item-availability checks, so those keep their 403/409 responses. It comes before the reservation is claimed and before the item status changes.
+- A new unit case in `loans.service.spec.ts` checks that a blocked check-out changes nothing.
+- The two tests above were not changed and now pass.
 
 ## Coverage by requirement
 
@@ -48,7 +52,7 @@ Two tests show this, and both are left failing on purpose:
 | R09 | live.e2e (check-out **and** return under 5 s), browser two-tab live status | ✅ |
 | R10 | requests-decisions.e2e, notifications.e2e (real approve/deny → bell + email, requester only), story.e2e step 7, browser desk story | ✅ |
 | R11 | reminder.rules.spec, reminders.e2e (both offsets, no duplicates, approved-request loan, borrower only), story.e2e step 9, browser demo clock | ✅ |
-| R12 | fines.e2e, requests-validation.e2e, story.e2e step 10/12, browser overdue story | ⚠️ request block ✅; **desk check-out block ❌ (defect above)** |
+| R12 | fines.e2e, requests-validation.e2e, story.e2e step 10/12, browser overdue story | ✅ (request block and desk check-out block; check-out fixed in this PR) |
 | R13 | fine.calculator.spec (P4 boundaries), fines.e2e (growth, fixed at return), story.e2e step 10–11 | ✅ |
 | R14 | safety.e2e (record, duplicate, case-insensitive ID, 400/404, permissions), story.e2e step 5, browser safety story | ✅ |
 | R15 | requests-safety.e2e (per item, per user, no role bypass), loans.e2e (check-out), story.e2e step 4, browser safety story | ✅ |
@@ -170,7 +174,7 @@ Each spec file also ends with a short `/* REVIEW */` block that repeats its verd
   - an overdue item stays BORROWED, so others cannot request it;
   - with two unpaid fines, paying one keeps the borrower blocked (with the "still have other unpaid fines" notice), and paying both unblocks them;
   - **the desk must not check out to a fine-blocked borrower.**
-- *Result:* changed. 3 pass and **1 fails as expected**, because of the defect above.
+- *Result:* changed, all pass. The desk check-out test failed until the app fix above.
 
 **`e2e/app.spec.ts`** (browser, R01–R15)
 - *Before:* strong, serial and story-shaped.
@@ -178,8 +182,8 @@ Each spec file also ends with a short `/* REVIEW */` block that repeats its verd
   - R07: the item page reads "Required before borrowing";
   - R02: the desk queue shows S1001 on the request;
   - R06: a logged-out visitor sees the approved Arduino as Reserved in the catalogue and on its detail page;
-  - a new last story, R12: S1001, whose Arduino loan was left overdue by the demo-clock story, sees the blocked banner, but the desk can still check out a Raspberry Pi to her. This story **fails as expected**. It runs last so that serial mode skips nothing.
-- *Result:* changed. 13 pass, 1 expected failure.
+  - a new last story, R12: S1001, whose Arduino loan was left overdue by the demo-clock story, sees the blocked banner, but the desk can still check out a Raspberry Pi to her. This story failed until the app fix above. It runs last because it relies on the fine the demo-clock story leaves behind.
+- *Result:* changed, all 14 pass.
 
 ### Unchanged files
 
@@ -194,15 +198,15 @@ Each spec file also ends with a short `/* REVIEW */` block that repeats its verd
 | `auth.service.spec.ts` | R01, R04 | Adequate unit test with a mocked model. Pass. |
 | `requests.service.spec.ts` | R08, R12, R15 | Adequate, but fines and safety are mocked to pass by default, so these tests cannot prove those rules. The e2e specs do. Pass. |
 | `safety.service.spec.ts` | R14, R15 | The "training on one item does not count for another" test is **circular** (its mock implements the rule). Kept; the real proof is in requests-safety.e2e. Pass. |
-| `loans.service.spec.ts` | R05 | Adequate. There is no R12 case because the service has no such rule (see defect). Pass. |
+| `loans.service.spec.ts` | R05, R12 | Adequate. Changed: added the R12 blocked check-out case. Pass. |
 | `fines.service.spec.ts`, `notifications.service.spec.ts`, `items.service.spec.ts`, `clock.service.spec.ts`, `auth.module.spec.ts` | various | Adequate unit tests of the wiring. Pass. |
 
 ## How to reproduce
 
 ```bash
 cd M1/prototype
-npm test             # API: 356 pass, 1 expected failure (fines.e2e R12 desk check-out)
-npm run test:e2e     # browser: 13 pass, 1 expected failure (last R12 story)
+npm test             # API: 358 tests, all pass
+npm run test:e2e     # browser: 14 stories, all pass
 npm run lint
 ```
 

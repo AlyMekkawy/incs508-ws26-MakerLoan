@@ -55,7 +55,7 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
   });
 
   it('R12: the Loan Desk cannot check an item out directly to a borrower with an unpaid fine', async () => {
-    // Expected to FAIL until LoansService.checkout checks FinesService (see docs/TEST-REVIEW.md).
+    // Failed (201) before LoansService.checkout called FinesService.assertCanBorrow.
     const id = await itemId('Raspberry Pi 5 Kit');
     const res = await http()
       .post('/loans/checkout')
@@ -254,6 +254,6 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
 
 /* REVIEW (R12, R13): strong. Added: an on-time return is never fined; an overdue item stays
    BORROWED; with two unpaid fines, paying one keeps the borrower blocked. Also added: the Loan
-   Desk must not check out to a fine-blocked borrower. That test FAILS (201 instead of 403):
-   LoansService.checkout never consults FinesService. It is left failing on purpose, as an app
-   defect. Changed: 4 tests added (3 pass, 1 expected failure). */
+   Desk must not check out to a fine-blocked borrower. That test exposed an app defect (201
+   instead of 403); the app was fixed (LoansService.checkout -> FinesService.assertCanBorrow) and
+   the assertion left as it was. Changed: 4 tests added. All pass. */

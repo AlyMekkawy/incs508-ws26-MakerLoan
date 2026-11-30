@@ -419,8 +419,9 @@ test('R-tags toggle persists and the mobile menu opens and closes', async ({ pag
   await expect(page).toHaveURL(/3100\/$/);
 });
 
-// Kept last: it is expected to FAIL until check-out honours the R12 fine block (see docs/TEST-REVIEW.md),
-// and a failure in serial mode would skip every test after it.
+// R12 at the desk. This story exposed a defect (the desk could check out to a fine-blocked
+// borrower) that is now fixed in LoansService.checkout. Kept last because it relies on the fine
+// that the demo-clock story leaves behind.
 test('a borrower blocked by an unpaid fine cannot be handed an item at the desk either (R12)', async ({
   page,
 }) => {
@@ -439,6 +440,5 @@ test('a borrower blocked by an unpaid fine cannot be handed an item at the desk 
 
 /* REVIEW (browser stories, R01-R15): strong, story-shaped and serial. Added: the R07 'Required
    before borrowing' text, R02 borrower ID on the desk queue, and R06 a visitor seeing an approved
-   item as Reserved. A new last story, the R12 desk check-out of a fine-blocked borrower, FAILS
-   (the UI says 'Checked out ... to S1001'). Same app defect as fines.e2e; it is placed last so
-   serial mode skips nothing. 13 pass, 1 expected failure. */
+   item as Reserved. A new last story, the R12 desk check-out of a fine-blocked borrower, exposed
+   the same app defect as fines.e2e ('Checked out ... to S1001'). The app is now fixed. 14 pass. */

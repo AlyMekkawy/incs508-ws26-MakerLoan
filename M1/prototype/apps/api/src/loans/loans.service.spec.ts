@@ -31,7 +31,7 @@ describe('LoansService (R05, SRS 5.2/5.5 unit)', () => {
     itemsService = { findDoc: jest.fn(), setStatus: jest.fn() };
     clock = { now: jest.fn(() => new Date('2026-11-29T12:00:00Z')) };
     safety = { hasTraining: jest.fn() };
-    fines = { onReturn: jest.fn() };
+    fines = { onReturn: jest.fn(), assertCanBorrow: jest.fn().mockResolvedValue(undefined) };
     service = new LoansService(
       loanModel,
       userModel,
@@ -89,6 +89,26 @@ describe('LoansService (R05, SRS 5.2/5.5 unit)', () => {
     await expect(
       service.checkout({ borrowerUniversityId: 'S1001', itemId: itemId.toString() }, desk),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('R12: rejects checkout with 403 for a borrower with an unpaid fine, before anything changes', async () => {
+    userModel.findOne.mockResolvedValue({ _id: borrowerId, universityId: 'S1002' });
+    itemsService.findDoc.mockResolvedValue({
+      _id: itemId,
+      id: itemId.toString(),
+      name: 'Tripod',
+      status: ItemStatus.AVAILABLE,
+      requiresSafetyBriefing: false,
+      maxBorrowDays: 5,
+    });
+    fines.assertCanBorrow.mockRejectedValue(new ForbiddenException('unpaid overdue fine'));
+
+    await expect(
+      service.checkout({ borrowerUniversityId: 's1002', itemId: itemId.toString() }, desk),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(fines.assertCanBorrow).toHaveBeenCalledWith(borrowerId, 'S1002');
+    expect(itemsService.setStatus).not.toHaveBeenCalled();
+    expect(loanModel.create).not.toHaveBeenCalled();
   });
 
   it('creates loan with request endDate and fulfills APPROVED request', async () => {
@@ -151,5 +171,5 @@ describe('LoansService (R05, SRS 5.2/5.5 unit)', () => {
   });
 });
 
-/* REVIEW (R05 unit): adequate. It has no case for the R12 fine block at check-out because the
-   service has no such rule (see fines.e2e). No changes. Passes. */
+/* REVIEW (R05, R12 unit): adequate. Added: a fine-blocked borrower gets 403 before any item or
+   loan change (the R12 check-out rule added in this PR). Changed: 1 test added. Passes. */
