@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model } from 'mongoose';
+import { isValidObjectId, Model, Types } from 'mongoose';
 import { BorrowRequest, Item, Loan, LoanDoc, User } from '../database/schemas';
 import { ItemStatus, LoanStatus, RequestStatus } from '../database/enums';
 import { ItemsService } from '../items/items.service';
@@ -19,6 +19,8 @@ import { SafetyService } from '../safety/safety.service';
 export const FINES_SERVICE = 'FinesService';
 export interface FinesHook {
   onReturn(loan: LoanDoc): Promise<unknown> | unknown;
+  /** R12: throws 403 while the borrower has an unpaid fine. */
+  assertCanBorrow(userId: Types.ObjectId, universityId: string): Promise<void>;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -90,16 +92,42 @@ export class LoansService {
       if (now < request.startDate || now >= request.endDate) {
         throw new ConflictException('Pickup is only allowed during the approved borrowing period.');
       }
+    } else if (body.requestId !== undefined) {
+      throw new ConflictException('This reservation is no longer active.');
+    } else if (item.status !== ItemStatus.AVAILABLE) {
+      throw new ConflictException(`${item.name} is already ${item.status.toLowerCase()}.`);
+    }
+
+    // R12: a borrower with an unpaid overdue fine cannot take anything out, even at the desk.
+    try {
+      await this.fines?.assertCanBorrow(borrower._id, universityId);
+    } catch (error) {
+      // A blocked borrower cannot pick up, so release their hold instead of locking the item
+      // for the rest of the approved period.
+      if (request) {
+        const expired = await this.requests.updateOne(
+          { _id: request._id, status: RequestStatus.APPROVED },
+          { status: RequestStatus.EXPIRED },
+        );
+        const released = expired.modifiedCount
+          ? await this.itemModel.findOneAndUpdate(
+              { _id: item._id, status: ItemStatus.RESERVED },
+              { status: ItemStatus.AVAILABLE },
+              { new: true },
+            )
+          : null;
+        if (released) this.items.changes.next(released);
+      }
+      throw error;
+    }
+
+    if (request) {
       const claim = await this.requests.updateOne(
         { _id: request._id, status: RequestStatus.APPROVED },
         { status: RequestStatus.FULFILLED },
       );
       if (!claim.modifiedCount)
         throw new ConflictException('This reservation is no longer active.');
-    } else if (body.requestId !== undefined) {
-      throw new ConflictException('This reservation is no longer active.');
-    } else if (item.status !== ItemStatus.AVAILABLE) {
-      throw new ConflictException(`${item.name} is already ${item.status.toLowerCase()}.`);
     }
 
     // Atomic: fails with 409 if another desk changed the item meanwhile.

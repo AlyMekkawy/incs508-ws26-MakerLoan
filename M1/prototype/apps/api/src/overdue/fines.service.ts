@@ -43,7 +43,7 @@ export class FinesService implements FinesHook {
 
   /** For POST /requests: evaluates any newly overdue loans, then throws 403 if blocked. */
   async assertCanRequest(userId: string | Types.ObjectId) {
-    await this.syncOverdue();
+    await this.syncOverdue(userId);
     const unpaid = await this.fines.find({ borrowerId: userId, paidAt: null }, 'amountEgp');
     if (!unpaid.length) return;
     const total = unpaid.reduce((sum, f) => sum + f.amountEgp, 0);
@@ -53,20 +53,34 @@ export class FinesService implements FinesHook {
     );
   }
 
+  /** For POST /loans/checkout: the same R12 block, worded for the Loan Desk. */
+  async assertCanBorrow(userId: string | Types.ObjectId, universityId: string) {
+    await this.syncOverdue(userId);
+    const unpaid = await this.fines.find({ borrowerId: userId, paidAt: null }, 'amountEgp');
+    if (!unpaid.length) return;
+    const total = unpaid.reduce((sum, f) => sum + f.amountEgp, 0);
+    throw new ForbiddenException(
+      `${universityId} has an unpaid overdue fine of ${total} EGP. Check-outs are blocked until ` +
+        `a Finance Officer records the payment.`,
+    );
+  }
+
   // ---- R12 + R13: scheduler steps --------------------------------------------------------
 
-  private async syncOverdue() {
+  /** Only this borrower's loans: a request or check-out must not notify or fail on other users' loans. */
+  private async syncOverdue(borrowerId: string | Types.ObjectId) {
     const now = this.clock.now();
-    await this.markOverdue(now);
-    await this.refreshFines(now);
+    await this.markOverdue(now, borrowerId);
+    await this.refreshFines(now, borrowerId);
   }
 
   /** Flips unreturned loans past dueAt from ACTIVE to OVERDUE and tells the borrower. */
-  async markOverdue(now: Date): Promise<number> {
+  async markOverdue(now: Date, borrowerId?: string | Types.ObjectId): Promise<number> {
     const late = await this.loans.find({
       status: LoanStatus.ACTIVE,
       returnedAt: null,
       dueAt: { $lt: now },
+      ...(borrowerId && { borrowerId }),
     });
     let marked = 0;
     for (const loan of late) {
@@ -88,8 +102,12 @@ export class FinesService implements FinesHook {
   }
 
   /** Creates or updates the fine of every overdue, unreturned loan. Paid fines are left as they are. */
-  async refreshFines(now: Date): Promise<number> {
-    const open = await this.loans.find({ status: LoanStatus.OVERDUE, returnedAt: null });
+  async refreshFines(now: Date, borrowerId?: string | Types.ObjectId): Promise<number> {
+    const open = await this.loans.find({
+      status: LoanStatus.OVERDUE,
+      returnedAt: null,
+      ...(borrowerId && { borrowerId }),
+    });
     let changed = 0;
     for (const loan of open) {
       if (await this.upsertFine(loan, now)) changed++;
@@ -126,7 +144,7 @@ export class FinesService implements FinesHook {
 
   /** GET /fines/mine */
   async mine(userId: string) {
-    await this.syncOverdue();
+    await this.syncOverdue(userId);
     const fines = await this.fines.find({ borrowerId: userId });
     return this.present(fines);
   }

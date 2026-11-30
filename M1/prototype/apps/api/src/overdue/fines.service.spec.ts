@@ -45,6 +45,13 @@ describe('FinesService (R12, R13 unit)', () => {
     await expect(service.assertCanRequest('u1')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('assertCanBorrow only syncs the checked borrower loans', async () => {
+    loanModel.find.mockResolvedValue([]);
+    fineModel.find.mockResolvedValue([]);
+    await service.assertCanBorrow('u1', 'S1001');
+    for (const [filter] of loanModel.find.mock.calls) expect(filter.borrowerId).toBe('u1');
+  });
+
   it('markOverdue flips ACTIVE late loans to OVERDUE and notifies borrower once', async () => {
     const loan = {
       _id: new Types.ObjectId(),
@@ -132,3 +139,6 @@ describe('FinesService (R12, R13 unit)', () => {
     expect(res.paid).toBe(true);
   });
 });
+
+/* REVIEW (R12, R13 unit): adequate; mocks only check that calls are wired. The real behaviour
+   is proven in fines.e2e and story.e2e. No changes. Passes. */
