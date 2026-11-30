@@ -79,6 +79,7 @@ test('landing page, catalogue filters and item details work logged out (R06, R07
 
   await openItem(page, 'Laser Cutter 60W');
   await expect(page.getByTestId('safety-notice')).toBeVisible();
+  await expect(page.getByTestId('safety-briefing-status')).toHaveText('Required before borrowing');
   await page.getByRole('link', { name: 'Request this item' }).click();
   await expect(main(page)).toContainText('to make a borrow request');
 });
@@ -232,6 +233,7 @@ test('request form enforces the maximum period (R08)', async ({ page }) => {
 
 test('loan desk approves and denies; borrower is notified (R10)', async ({ page }) => {
   await as(page, 'T2001', '/desk/requests');
+  await expect(row(page, 'Arduino Uno Kit')).toContainText('S1001'); // R02
   await row(page, 'Arduino Uno Kit').getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByTestId('toast')).toContainText('Approved');
   const jigsaw = row(page, 'Jigsaw');
@@ -253,6 +255,16 @@ test('loan desk approves and denies; borrower is notified (R10)', async ({ page 
   await expect(page.locator('tbody tr')).toHaveCount(2);
   await page.getByRole('tab', { name: 'Pending' }).click();
   await expect(main(page)).toContainText('No pending requests.');
+
+  // R06: a logged-out visitor now sees the approved item as Reserved
+  await page.context().clearCookies();
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/items');
+  await expect(page.locator('.item-card').filter({ hasText: 'Arduino Uno Kit' })).toContainText(
+    'Reserved',
+  );
+  await openItem(page, 'Arduino Uno Kit');
+  await expect(page.getByTestId('item-status')).toHaveText('Reserved');
 
   await as(page, 'S1001', '/requests');
   await expect(row(page, 'Arduino Uno Kit')).toContainText('collect it from the Loan Desk');
@@ -406,3 +418,27 @@ test('R-tags toggle persists and the mobile menu opens and closes', async ({ pag
   await page.getByRole('link', { name: 'MakerLoan' }).click();
   await expect(page).toHaveURL(/3100\/$/);
 });
+
+// Kept last: it is expected to FAIL until check-out honours the R12 fine block (see docs/TEST-REVIEW.md),
+// and a failure in serial mode would skip every test after it.
+test('a borrower blocked by an unpaid fine cannot be handed an item at the desk either (R12)', async ({
+  page,
+}) => {
+  // The demo-clock story left S1001's Arduino loan overdue with an unpaid fine.
+  await as(page, 'S1001', '/fines');
+  await expect(page.getByTestId('blocked-banner')).toContainText('EGP');
+
+  await as(page, 'T2001', '/desk');
+  await page.getByLabel('Borrower university ID').fill('S1001');
+  await pick(page, 'Raspberry Pi 5 Kit');
+  await page.getByRole('button', { name: 'Check out' }).click();
+  await expect(main(page).getByRole('alert')).toContainText('unpaid overdue fine');
+  await openItem(page, 'Raspberry Pi 5 Kit');
+  await expect(page.getByTestId('item-status')).toHaveText('Available');
+});
+
+/* REVIEW (browser stories, R01-R15): strong, story-shaped and serial. Added: the R07 'Required
+   before borrowing' text, R02 borrower ID on the desk queue, and R06 a visitor seeing an approved
+   item as Reserved. A new last story, the R12 desk check-out of a fine-blocked borrower, FAILS
+   (the UI says 'Checked out ... to S1001'). Same app defect as fines.e2e; it is placed last so
+   serial mode skips nothing. 13 pass, 1 expected failure. */

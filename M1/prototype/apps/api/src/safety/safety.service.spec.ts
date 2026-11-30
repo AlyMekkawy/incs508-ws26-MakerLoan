@@ -113,3 +113,7 @@ describe('SafetyService (R14, R15 unit)', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 });
+
+/* REVIEW (R14, R15 unit): the 'training on one item does not count for another' test is
+   circular: its mock implements the rule itself. It is kept, but the real proof is
+   requests-safety.e2e (per item and per user). No changes. Passes. */

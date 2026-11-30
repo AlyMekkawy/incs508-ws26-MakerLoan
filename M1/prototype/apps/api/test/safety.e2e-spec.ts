@@ -143,6 +143,28 @@ describe('Safety trainings API and permissions (R14, P4-03)', () => {
     expect(badItem.status).toBe(404);
   });
 
+  it('R14: a lowercase or padded university ID is recorded against the right user; malformed input -> 400', async () => {
+    const [jigsaw] = (await http().get('/items?q=Jigsaw')).body;
+    const res = await http()
+      .post('/safety-trainings')
+      .set('Authorization', `Bearer ${safetyOfficerToken}`)
+      .send({ universityId: '  s1002 ', itemId: jigsaw.id })
+      .expect(201);
+    expect(res.body).toMatchObject({ universityId: 'S1002', itemName: 'Jigsaw' });
+
+    for (const body of [
+      { universityId: 'S1001', itemId: 'not-an-id' },
+      { universityId: 'S1001' },
+      { itemId: jigsaw.id },
+    ]) {
+      await http()
+        .post('/safety-trainings')
+        .set('Authorization', `Bearer ${safetyOfficerToken}`)
+        .send(body)
+        .expect(400);
+    }
+  });
+
   it('R14: GET /safety-trainings lists records and can filter by universityId and itemId', async () => {
     const all = await http()
       .get('/safety-trainings')
@@ -171,3 +193,6 @@ describe('Safety trainings API and permissions (R14, P4-03)', () => {
     expect(res.status).toBe(403);
   });
 });
+
+/* REVIEW (R14): strong. Added: a lowercase/padded university ID is recorded against the right
+   user, and a malformed or missing itemId/universityId gives 400. Changed: 1 test added. Passes. */

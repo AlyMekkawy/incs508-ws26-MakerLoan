@@ -112,4 +112,48 @@ describe('P3-03 approve / deny borrow requests (R10)', () => {
     const approved = (await http().get('/requests?status=APPROVED').set(auth(desk))).body;
     await http().post(`/requests/${approved[0].id}/cancel`).set(auth(desk)).expect(404);
   });
+
+  it('R08/R10: two borrowers ask for the same item; once one is approved the other cannot be', async () => {
+    const other = await tokenFor(app, 'T2005'); // staff ID with the default STUDENT role
+    const [meter] = (await http().get('/items?q=Laser Distance Meter')).body;
+    const body = { itemId: meter.id, startDate: day(1), endDate: day(2) };
+    const first = (await http().post('/requests').set(auth(student)).send(body).expect(201)).body;
+    const second = (await http().post('/requests').set(auth(other)).send(body).expect(201)).body;
+
+    await http().post(`/requests/${first.id}/approve`).set(auth(desk)).expect(201);
+    const clash = await http().post(`/requests/${second.id}/approve`).set(auth(desk));
+    expect(clash.status).toBe(409);
+    expect(clash.body.message).toMatch(/no longer available/);
+    expect(await itemStatus(meter.id)).toBe('RESERVED');
+
+    const [theirs] = (await http().get('/requests/mine').set(auth(other))).body;
+    expect(theirs).toMatchObject({ id: second.id, status: 'PENDING' });
+    // the approval notification went to the requester only
+    const otherNotes = (await http().get('/notifications').set(auth(other))).body;
+    expect(otherNotes.some((n: any) => n.type === 'REQUEST_APPROVED')).toBe(false);
+    const mine = await notifications();
+    expect(mine.some((n) => /Laser Distance Meter was approved/.test(n.message))).toBe(true);
+  });
+
+  it('R10: the decision also lands in the borrower simulated email inbox', async () => {
+    const subjects = (await http().get('/outbox').set(auth(student)).expect(200)).body.map(
+      (e: any) => e.subject,
+    );
+    expect(subjects).toEqual(
+      expect.arrayContaining([
+        'MakerLoan: borrow request approved',
+        'MakerLoan: borrow request denied',
+      ]),
+    );
+  });
+
+  it('R10: approving or denying an unknown request -> 404', async () => {
+    const zero = '000000000000000000000000';
+    await http().post(`/requests/${zero}/approve`).set(auth(desk)).expect(404);
+    await http().post(`/requests/${zero}/deny`).set(auth(desk)).send({ reason: 'x' }).expect(404);
+  });
 });
+
+/* REVIEW (R10): strong. Added: two borrowers competing for one item (the second approval gets
+   409 and the item stays RESERVED), the decision notification reaching only the requester, the
+   decision email in the outbox, unknown request 404. Changed: 3 tests added. All pass. */
