@@ -111,6 +111,43 @@ describe('LoansService (R05, SRS 5.2/5.5 unit)', () => {
     expect(loanModel.create).not.toHaveBeenCalled();
   });
 
+  it('releases a fine-blocked borrower reservation instead of leaving the item RESERVED', async () => {
+    const reqDoc = {
+      _id: new Types.ObjectId(),
+      startDate: new Date('2026-11-29T00:00:00Z'),
+      endDate: new Date('2026-12-02T00:00:00Z'),
+    };
+    const released = { _id: itemId, status: ItemStatus.AVAILABLE };
+    userModel.findOne.mockResolvedValue({ _id: borrowerId, universityId: 'S1001' });
+    itemsService.findDoc.mockResolvedValue({
+      _id: itemId,
+      id: itemId.toString(),
+      name: 'Jigsaw',
+      status: ItemStatus.RESERVED,
+      requiresSafetyBriefing: false,
+      maxBorrowDays: 3,
+    });
+    itemsService.changes = { next: jest.fn() };
+    itemModel.findOneAndUpdate = jest.fn().mockResolvedValue(released);
+    reqModel.findOne.mockResolvedValue(reqDoc);
+    fines.assertCanBorrow.mockRejectedValue(new ForbiddenException('unpaid overdue fine'));
+
+    await expect(
+      service.checkout({ borrowerUniversityId: 's1001', itemId: itemId.toString() }, desk),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(reqModel.updateOne).toHaveBeenCalledWith(
+      { _id: reqDoc._id, status: RequestStatus.APPROVED },
+      { status: RequestStatus.EXPIRED },
+    );
+    expect(itemModel.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: itemId, status: ItemStatus.RESERVED },
+      { status: ItemStatus.AVAILABLE },
+      { new: true },
+    );
+    expect(itemsService.changes.next).toHaveBeenCalledWith(released);
+    expect(loanModel.create).not.toHaveBeenCalled();
+  });
+
   it('creates loan with request endDate and fulfills APPROVED request', async () => {
     const endDate = new Date('2026-12-02T00:00:00Z');
     const reqDoc = { _id: new Types.ObjectId(), endDate, updateOne: jest.fn() };
@@ -172,4 +209,5 @@ describe('LoansService (R05, SRS 5.2/5.5 unit)', () => {
 });
 
 /* REVIEW (R05, R12 unit): adequate. Added: a fine-blocked borrower gets 403 before any item or
-   loan change (the R12 check-out rule added in this PR). Changed: 1 test added. Passes. */
+   loan change (the R12 check-out rule added in this PR), and a blocked pickup releases the reservation.
+   Changed: 2 tests added. Passes. */

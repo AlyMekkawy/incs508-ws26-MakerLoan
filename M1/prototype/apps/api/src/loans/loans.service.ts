@@ -99,7 +99,27 @@ export class LoansService {
     }
 
     // R12: a borrower with an unpaid overdue fine cannot take anything out, even at the desk.
-    await this.fines?.assertCanBorrow(borrower._id, universityId);
+    try {
+      await this.fines?.assertCanBorrow(borrower._id, universityId);
+    } catch (error) {
+      // A blocked borrower cannot pick up, so release their hold instead of locking the item
+      // for the rest of the approved period.
+      if (request) {
+        const expired = await this.requests.updateOne(
+          { _id: request._id, status: RequestStatus.APPROVED },
+          { status: RequestStatus.EXPIRED },
+        );
+        const released = expired.modifiedCount
+          ? await this.itemModel.findOneAndUpdate(
+              { _id: item._id, status: ItemStatus.RESERVED },
+              { status: ItemStatus.AVAILABLE },
+              { new: true },
+            )
+          : null;
+        if (released) this.items.changes.next(released);
+      }
+      throw error;
+    }
 
     if (request) {
       const claim = await this.requests.updateOne(
