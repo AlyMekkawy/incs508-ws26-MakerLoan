@@ -198,11 +198,7 @@ describe('P3-01 borrow request validation (R02, R08, R12, R15)', () => {
       post(otherStudent, { itemId: items['Tripod'].id, startDate: day(1), endDate: day(2) }),
     ]);
     const codes = responses.map((r) => r.body.code);
-    expect(codes).toEqual([
-      'PERIOD_TOO_LONG',
-      'START_IN_PAST',
-      'ITEM_UNAVAILABLE',
-    ]);
+    expect(codes).toEqual(['PERIOD_TOO_LONG', 'START_IN_PAST', 'ITEM_UNAVAILABLE']);
     expect(new Set(responses.map((r) => r.body.message)).size).toBe(responses.length);
   });
 

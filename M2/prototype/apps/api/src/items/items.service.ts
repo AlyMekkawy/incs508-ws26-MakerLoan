@@ -10,6 +10,7 @@ import { Subject } from 'rxjs';
 import { BorrowRequest, Item, ItemDoc } from '../database/schemas';
 import { ItemStatus, RequestStatus, Role } from '../database/enums';
 import { ClockService } from '../clock/clock.service';
+import { parseDateOnly, startOfUtcDay, toDateOnly } from '../common/dates';
 
 export interface ItemQuery {
   q?: string;
@@ -19,6 +20,16 @@ export interface ItemQuery {
 
 /** Only IT Admins may see an item's GPS location. */
 export const canSeeGps = (role?: Role) => role === Role.IT_ADMIN;
+
+/** Only Finance Officers and IT Admins may see or edit an item's purchase and replacement costs. */
+export const canSeeCosts = (role?: Role) => role === Role.FINANCE_OFFICER || role === Role.IT_ADMIN;
+
+/** R16: body of PATCH /items/:id/costs; every field is optional but at least one is required. */
+export interface CostsBody {
+  purchaseCostEgp?: unknown;
+  purchaseDate?: unknown;
+  replacementCostEgp?: unknown;
+}
 
 @Injectable()
 export class ItemsService {
@@ -103,6 +114,45 @@ export class ItemsService {
     return doc;
   }
 
+  /** R16: Finance Officer records or updates purchase cost, purchase date and replacement cost. */
+  async updateCosts(id: string, body: CostsBody, role?: Role) {
+    const update = this.parseCosts(body);
+    await this.findDoc(id); // 404 for unknown ids
+    const doc = await this.items.findByIdAndUpdate(id, update, { new: true });
+    return this.view(doc!, role);
+  }
+
+  private parseCosts(body: CostsBody): Partial<Item> {
+    const update: Partial<Item> = {};
+    for (const field of ['purchaseCostEgp', 'replacementCostEgp'] as const) {
+      const value = body?.[field];
+      if (value === undefined) continue;
+      if (
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        value < 0 ||
+        !Number.isSafeInteger(Math.round(value))
+      ) {
+        throw new BadRequestException(`${field} must be a non-negative number of EGP.`);
+      }
+      update[field] = value;
+    }
+    if (body?.purchaseDate !== undefined) {
+      const date = parseDateOnly(body.purchaseDate);
+      if (!date) throw new BadRequestException('purchaseDate must be a date (YYYY-MM-DD).');
+      if (date > startOfUtcDay(this.clock.now())) {
+        throw new BadRequestException('purchaseDate cannot be in the future.');
+      }
+      update.purchaseDate = date;
+    }
+    if (!Object.keys(update).length) {
+      throw new BadRequestException(
+        'Provide at least one of purchaseCostEgp, purchaseDate or replacementCostEgp.',
+      );
+    }
+    return update;
+  }
+
   async findDoc(id: string): Promise<ItemDoc> {
     if (isValidObjectId(id)) await this.releaseExpiredReservations(id);
     const doc = isValidObjectId(id) ? await this.items.findById(id) : null;
@@ -116,6 +166,13 @@ export class ItemsService {
     if (!canSeeGps(role)) {
       delete json.gpsLat;
       delete json.gpsLng;
+    }
+    if (canSeeCosts(role)) {
+      if (json.purchaseDate) json.purchaseDate = toDateOnly(new Date(json.purchaseDate));
+    } else {
+      delete json.purchaseCostEgp;
+      delete json.purchaseDate;
+      delete json.replacementCostEgp;
     }
     return json;
   }

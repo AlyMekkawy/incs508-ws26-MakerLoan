@@ -11,13 +11,7 @@ import { closeApp, createApp, tokenFor } from './helpers';
  * so allowed calls end in 400/404 and do not change shared state.
  */
 type Caller = 'anon' | 'STUDENT' | 'LOAN_DESK' | 'FINANCE_OFFICER' | 'IT_ADMIN';
-const CALLERS: Caller[] = [
-  'anon',
-  'STUDENT',
-  'LOAN_DESK',
-  'FINANCE_OFFICER',
-  'IT_ADMIN',
-];
+const CALLERS: Caller[] = ['anon', 'STUDENT', 'LOAN_DESK', 'FINANCE_OFFICER', 'IT_ADMIN'];
 const LOGIN: Record<Exclude<Caller, 'anon'>, string> = {
   STUDENT: 'S1001',
   LOAN_DESK: 'T2001',
@@ -57,6 +51,14 @@ const MATRIX: Row[] = [
   { method: 'get', path: '/fines/mine', allowed: SIGNED_IN },
   { method: 'get', path: '/fines', allowed: ['LOAN_DESK', 'FINANCE_OFFICER', 'IT_ADMIN'] },
   { method: 'post', path: `/fines/${ZERO}/pay`, allowed: ['FINANCE_OFFICER', 'IT_ADMIN'] },
+  { method: 'get', path: '/fines/payments', allowed: ['FINANCE_OFFICER', 'IT_ADMIN'] },
+  { method: 'get', path: '/fines/payments/export', allowed: ['FINANCE_OFFICER', 'IT_ADMIN'] },
+  {
+    method: 'patch',
+    path: `/items/${ZERO}/costs`,
+    body: {},
+    allowed: ['FINANCE_OFFICER', 'IT_ADMIN'],
+  },
   // Notifications
   { method: 'get', path: '/notifications', allowed: SIGNED_IN },
   { method: 'get', path: '/notifications/unread-count', allowed: SIGNED_IN },

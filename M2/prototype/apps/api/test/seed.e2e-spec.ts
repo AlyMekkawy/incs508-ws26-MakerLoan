@@ -23,9 +23,7 @@ describe('seed', () => {
     const conn = await mongoose.createConnection(uri).asPromise();
     const db = conn.db!;
     const roles = await db.collection('users').distinct('role');
-    expect(roles.sort()).toEqual(
-      ['FINANCE_OFFICER', 'IT_ADMIN', 'LOAN_DESK', 'STUDENT'].sort(),
-    );
+    expect(roles.sort()).toEqual(['FINANCE_OFFICER', 'IT_ADMIN', 'LOAN_DESK', 'STUDENT'].sort());
     expect((await db.collection('items').distinct('category')).length).toBeGreaterThanOrEqual(5);
     expect(await db.collection('safetytrainings').countDocuments()).toBe(0);
     expect(await db.collection('loans').countDocuments({ status: 'OVERDUE' })).toBe(1);

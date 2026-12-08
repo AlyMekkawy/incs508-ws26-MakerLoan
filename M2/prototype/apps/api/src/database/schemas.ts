@@ -30,6 +30,10 @@ export class Item {
   })
   status: ItemStatus;
   @Prop({ required: true, min: 1 }) maxBorrowDays: number;
+  // Costs are visible to Finance Officer + IT Admin only (stripped in ItemsService) (R16)
+  @Prop({ min: 0 }) purchaseCostEgp?: number;
+  @Prop() purchaseDate?: Date;
+  @Prop({ min: 0 }) replacementCostEgp?: number;
   // GPS is visible to IT Admin only (stripped in ItemsService)
   @Prop() gpsLat?: number;
   @Prop() gpsLng?: number;
@@ -83,7 +87,9 @@ export class Fine {
   @Prop({ ...ref('User'), index: true }) borrowerId: Types.ObjectId;
   @Prop({ required: true }) amountEgp: number;
   @Prop({ required: true }) lateDays: number;
+  /** Payment date (UTC midnight) recorded by the Finance Officer (R19). */
   @Prop() paidAt?: Date;
+  @Prop() paidAmountEgp?: number;
 }
 export const FineSchema = SchemaFactory.createForClass(Fine);
 export type FineDoc = HydratedDocument<Fine>;

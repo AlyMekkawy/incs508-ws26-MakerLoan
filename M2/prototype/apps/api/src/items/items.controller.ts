@@ -1,8 +1,9 @@
-import { Controller, Get, MessageEvent, Param, Query, Req, Sse } from '@nestjs/common';
+import { Body, Controller, Get, MessageEvent, Param, Patch, Query, Req, Sse } from '@nestjs/common';
 import { concatMap, filter, Observable } from 'rxjs';
-import { CurrentUser, Public } from '../auth/decorators';
+import { CurrentUser, Public, Roles } from '../auth/decorators';
 import { AuthService, AuthUser } from '../auth/auth.service';
-import { ItemQuery, ItemsService } from './items.service';
+import { Role } from '../database/enums';
+import { CostsBody, ItemQuery, ItemsService } from './items.service';
 
 @Controller('items')
 export class ItemsController {
@@ -43,6 +44,13 @@ export class ItemsController {
         return { data: this.items.view(doc, account?.role) } as MessageEvent;
       }),
     );
+  }
+
+  /** R16: Finance Officer (+ IT Admin) edits purchase cost, purchase date and replacement cost. */
+  @Roles(Role.FINANCE_OFFICER)
+  @Patch(':id/costs')
+  updateCosts(@Param('id') id: string, @Body() body: CostsBody, @CurrentUser() user: AuthUser) {
+    return this.items.updateCosts(id, body, user.role);
   }
 
   @Public()

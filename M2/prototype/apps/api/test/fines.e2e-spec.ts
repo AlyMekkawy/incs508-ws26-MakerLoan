@@ -30,8 +30,16 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
     (await http().get('/fines/mine').set(as(uid)).expect(200)).body;
   const fineForLoan = async (uid: string, loanId: string) =>
     (await myFines(uid)).find((f: any) => f.loanId === loanId);
-  const pay = (fineId: string, uid: string) =>
-    http().post(`/fines/${fineId}/pay`).set(as(uid)).send();
+  const pay = (fineId: string, uid: string, body: object = {}) =>
+    http().post(`/fines/${fineId}/pay`).set(as(uid)).send(body);
+  const idOf = async (uid: string) =>
+    String(
+      (await app.get<Model<User>>(getModelToken(User.name)).findOne({ universityId: uid }))!._id,
+    );
+  const today = async () => ((await http().get('/demo/clock')).body.now as string).slice(0, 10);
+  /** R19: records the full amount on today's (demo clock) date. */
+  const payFull = async (fine: { id: string; amountEgp: number }, uid: string, status = 200) =>
+    pay(fine.id, uid, { amountEgp: fine.amountEgp, paidAt: await today() }).expect(status);
 
   beforeAll(async () => {
     app = await createApp();
@@ -144,7 +152,7 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
     const [fine] = await myFines('S1002');
     await pay(fine.id, 'T2001').expect(403);
     await pay(fine.id, 'S1002').expect(403);
-        expect(await fines().isBlocked(userId.S1002)).toBe(true);
+    expect(await fines().isBlocked(userId.S1002)).toBe(true);
   });
 
   it('R12: unknown or malformed fine id returns 404', async () => {
@@ -152,18 +160,11 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
     await pay('nope', 'T2003').expect(404);
   });
 
-  it('R12: a Finance Officer records the payment (without B05 amount/currency/date) and the borrower is unblocked immediately', async () => {
+  it('R19/R20: a Finance Officer records the full payment and the borrower is unblocked immediately', async () => {
     const [fine] = await myFines('S1002');
-    const fineModel = app.get<Model<Fine>>(getModelToken(Fine.name));
-    await fineModel.collection.updateOne(
-      { _id: new Types.ObjectId(fine.id) },
-      { $set: { paidAmount: 100, paidCurrency: 'EGP' } },
-    );
-    const res = await pay(fine.id, 'T2003').expect(200);
-    expect(res.body).toMatchObject({ paid: true });
-    expect(res.body.paidAt).toBeDefined();
-    expect(res.body.paidAmount).toBeUndefined();
-    expect(res.body.paidCurrency).toBeUndefined();
+    const res = await payFull(fine, 'T2003');
+    expect(res.body).toMatchObject({ paid: true, paidAmountEgp: fine.amountEgp });
+    expect(res.body.paidAt).toBe(await today());
     expect(await fines().isBlocked(userId.S1002)).toBe(false);
     await expect(fines().assertCanRequest(userId.S1002)).resolves.toBeUndefined();
 
@@ -172,7 +173,7 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
       .findOne({ userId: userId.S1002, type: 'FINE_PAID' });
     expect(note!.message).toMatch(/can make new borrow requests again/);
 
-    await pay(fine.id, 'T2003').expect(409);
+    await payFull(fine, 'T2003', 409);
     // a paid fine is settled: later scheduler runs do not change it
     await advance(48);
     expect((await myFines('S1002'))[0].amountEgp).toBe(fine.amountEgp);
@@ -203,7 +204,7 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
       .expect(200);
     expect(unpaid.body).toHaveLength(1);
     expect(unpaid.body[0]).toMatchObject({ borrowerUniversityId: 'S1002', paid: false });
-    await pay(unpaid.body[0].id, 'T2004').expect(200);
+    await payFull(unpaid.body[0], 'T2004');
     expect(await fines().isBlocked(userId.S1002)).toBe(false);
 
     const desk = await http().get('/fines?status=paid').set(as('T2001')).expect(200);
@@ -213,7 +214,7 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
     await http().get('/fines/mine').expect(401);
   });
 
-  it('R12: with two unpaid fines, paying one keeps the borrower blocked; paying both lifts the block', async () => {
+  it('R12/R20: with two unpaid fines, paying one keeps the borrower blocked; paying both lifts the block', async () => {
     const a = await checkout('Tripod', 'T2005'); // maxBorrowDays 5
     const b = await checkout('Laser Distance Meter', 'T2005'); // maxBorrowDays 7
     await advance(8 * 24); // both late
@@ -234,7 +235,7 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
         .set(as('T2005'))
         .send({ itemId: arduino, startDate: start, endDate: end });
 
-    await pay(owed[0].id, 'T2003').expect(200);
+    await payFull(owed[0], 'T2003');
     const stillBlocked = await ask();
     expect(stillBlocked.status).toBe(403);
     expect(stillBlocked.body.code).toBe('FINE_BLOCKED');
@@ -244,10 +245,92 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
       .findOne({ userId: userId.T2005, type: 'FINE_PAID' });
     expect(note!.message).toMatch(/still have other unpaid fines/);
 
-    await pay(owed[1].id, 'T2003').expect(200);
+    await payFull(owed[1], 'T2003');
     const allowed = await ask();
     expect(allowed.status).toBe(201);
     expect(allowed.body).toMatchObject({ universityId: 'T2005', status: 'PENDING' });
+  });
+
+  describe('R19: only a full payment with an amount and a date is accepted', () => {
+    let seq = 0;
+    // [item, maxBorrowDays]: one untouched item per test, since a growing fine's loan stays open.
+    const LOANABLE: [string, number][] = [
+      ['Laser Cutter 60W', 1],
+      ['CNC Router', 1],
+      ['Jigsaw', 3],
+      ['Cordless Drill', 3],
+    ];
+    /** A fresh student whose loan is overdue; `returned` fixes the fine, else it keeps growing. */
+    const overdueStudent = async (returned: boolean) => {
+      const uid = `S95${++seq}`;
+      await http()
+        .post('/auth/register')
+        .send({
+          universityId: uid,
+          idType: 'STUDENT_ID',
+          name: `Payer ${seq}`,
+          email: `${uid.toLowerCase()}@uni.example`,
+          password: 'password123',
+        })
+        .expect(201);
+      token[uid] = await tokenFor(app, uid);
+      const [item, days] = LOANABLE[seq - 1];
+      const loan = await checkout(item, uid);
+      await advance(days * 24 + 30);
+      if (returned) await http().post(`/loans/${loan.id}/return`).set(as('T2001')).expect(200);
+      const owed = async () => (await myFines(uid))[0];
+      return { uid, owed };
+    };
+
+    it('rejects partial and excess payments and leaves the fine unpaid', async () => {
+      const { uid, owed } = await overdueStudent(true);
+      const fine = await owed();
+      const paidAt = await today();
+      for (const amountEgp of [fine.amountEgp - 1, fine.amountEgp + 1, 0]) {
+        const res = await pay(fine.id, 'T2003', { amountEgp, paidAt }).expect(400);
+        expect(res.body.message).toMatch(/full amount/i);
+      }
+      expect((await owed()).paid).toBe(false);
+      expect(await fines().isBlocked(await idOf(uid))).toBe(true);
+    });
+
+    it('rejects a missing, non-numeric or malformed amount and payment date', async () => {
+      const { owed } = await overdueStudent(true);
+      const fine = await owed();
+      const ok = { amountEgp: fine.amountEgp, paidAt: await today() };
+      const bad: object[] = [
+        {},
+        { ...ok, amountEgp: undefined },
+        { ...ok, amountEgp: String(fine.amountEgp) },
+        { ...ok, paidAt: undefined },
+        { ...ok, paidAt: 'not-a-date' },
+        { ...ok, paidAt: '2026-02-30' },
+        { ...ok, paidAt: '2999-01-01' }, // in the future
+      ];
+      for (const body of bad) await pay(fine.id, 'T2003', body).expect(400);
+      expect((await owed()).paid).toBe(false);
+    });
+
+    it('stores the paid amount and payment date, and rejects a duplicate settlement', async () => {
+      const { owed } = await overdueStudent(true);
+      const fine = await owed();
+      const paidAt = await today();
+      const res = await pay(fine.id, 'T2003', { amountEgp: fine.amountEgp, paidAt }).expect(200);
+      expect(res.body).toMatchObject({ paid: true, paidAmountEgp: fine.amountEgp, paidAt });
+      await pay(fine.id, 'T2003', { amountEgp: fine.amountEgp, paidAt }).expect(409);
+    });
+
+    it('settles against the current amount of a fine that kept growing before it was paid', async () => {
+      const { owed } = await overdueStudent(false);
+      const before = await owed();
+      await advance(48);
+      const grown = await owed();
+      expect(grown.amountEgp).toBeGreaterThan(before.amountEgp);
+      await pay(grown.id, 'T2003', { amountEgp: before.amountEgp, paidAt: await today() }).expect(
+        400,
+      );
+      await payFull(grown, 'T2003');
+    });
   });
 });
 

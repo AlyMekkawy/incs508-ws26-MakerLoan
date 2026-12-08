@@ -12,7 +12,14 @@ import { LoanStatus } from '../database/enums';
 import { ClockService } from '../clock/clock.service';
 import { calculateFine, countLateDays } from '../fines/fine.calculator';
 import { formatDue, Notifier, NotificationType } from './notifier';
+import { parseDateOnly, startOfUtcDay, toDateOnly } from '../common/dates';
 import type { FinesHook } from '../loans/loans.service';
+
+/** R19: body of POST /fines/:id/pay. */
+export interface PaymentBody {
+  amountEgp?: unknown;
+  paidAt?: unknown;
+}
 
 export interface FineQuery {
   borrowerId?: string;
@@ -21,7 +28,7 @@ export interface FineQuery {
 }
 
 /**
- * R12 + R13: overdue marking, fines and the request block.
+ * R12 + R13: overdue marking, fines and the request block. R19 + R20: full-payment recording.
  */
 @Injectable()
 export class FinesService implements FinesHook {
@@ -44,25 +51,29 @@ export class FinesService implements FinesHook {
   /** For POST /requests: evaluates any newly overdue loans, then throws 403 if blocked. */
   async assertCanRequest(userId: string | Types.ObjectId) {
     await this.syncOverdue(userId);
-    const unpaid = await this.fines.find({ borrowerId: userId, paidAt: null }, 'amountEgp');
-    if (!unpaid.length) return;
-    const total = unpaid.reduce((sum, f) => sum + f.amountEgp, 0);
+    const total = await this.unpaidTotal(userId);
+    if (!total) return;
     throw new ForbiddenException(
       `You have an unpaid overdue fine of ${total} EGP. New borrow requests are blocked until ` +
-        `a Finance Officer records your payment.`,
+        `all your outstanding fines are paid in full.`,
     );
   }
 
   /** For POST /loans/checkout: the same R12 block, worded for the Loan Desk. */
   async assertCanBorrow(userId: string | Types.ObjectId, universityId: string) {
     await this.syncOverdue(userId);
-    const unpaid = await this.fines.find({ borrowerId: userId, paidAt: null }, 'amountEgp');
-    if (!unpaid.length) return;
-    const total = unpaid.reduce((sum, f) => sum + f.amountEgp, 0);
+    const total = await this.unpaidTotal(userId);
+    if (!total) return;
     throw new ForbiddenException(
       `${universityId} has an unpaid overdue fine of ${total} EGP. Check-outs are blocked until ` +
-        `a Finance Officer records the payment.`,
+        `all outstanding fines are paid in full.`,
     );
+  }
+
+  /** Sum of the borrower's fines that have no payment recorded (0 = not blocked). */
+  private async unpaidTotal(userId: string | Types.ObjectId): Promise<number> {
+    const unpaid = await this.fines.find({ borrowerId: userId, paidAt: null }, 'amountEgp');
+    return unpaid.reduce((sum, f) => sum + f.amountEgp, 0);
   }
 
   // ---- R12 + R13: scheduler steps --------------------------------------------------------
@@ -95,7 +106,7 @@ export class FinesService implements FinesHook {
         NotificationType.OVERDUE,
         `${await this.itemName(loan)} was due on ${formatDue(loan.dueAt)} and is now overdue. ` +
           `A fine of ${calculateFine(loan.dueAt, now)} EGP applies and grows by 50 EGP per extra day. ` +
-          `New borrow requests are blocked until the fine payment is recorded.`,
+          `New borrow requests are blocked until all outstanding fines are paid.`,
       );
     }
     return marked;
@@ -184,16 +195,25 @@ export class FinesService implements FinesHook {
     return this.present(await this.fines.find(filter));
   }
 
-  /** POST /fines/:id/pay — records that the fine payment was received and lifts the block (R12). */
-  async pay(id: string) {
-    const fine = isValidObjectId(id) ? await this.fines.findById(id) : null;
-    if (!fine) throw new NotFoundException(`Fine ${id} not found.`);
+  /**
+   * POST /fines/:id/pay: R19 records one full payment (amount + date) and R20 lifts the borrower's
+   * restriction in the same call when no unpaid fine remains.
+   */
+  async pay(id: string, body: PaymentBody = {}) {
+    const found = isValidObjectId(id) ? await this.fines.findById(id) : null;
+    if (!found) throw new NotFoundException(`Fine ${id} not found.`);
+    if (found.paidAt) throw new ConflictException('A payment is already recorded for this fine.');
 
-    const paidAt = this.clock.now();
-    // Atomic: two Finance Officers cannot record the same payment twice.
+    // An unreturned loan's fine keeps growing, so settle against its current amount.
+    await this.syncOverdue(found.borrowerId);
+    const fine = (await this.fines.findById(found._id))!;
+    const paidAt = this.parsePayment(body, fine.amountEgp);
+
+    // Atomic: two Finance Officers cannot settle the same fine twice, and a fine that grew
+    // in the meantime no longer matches the amount that was paid.
     const paid = await this.fines.findOneAndUpdate(
-      { _id: fine._id, paidAt: null },
-      { paidAt },
+      { _id: fine._id, paidAt: null, amountEgp: fine.amountEgp },
+      { paidAt, paidAmountEgp: fine.amountEgp },
       { new: true },
     );
     if (!paid) throw new ConflictException('A payment is already recorded for this fine.');
@@ -207,6 +227,25 @@ export class FinesService implements FinesHook {
           : 'You can make new borrow requests again.'),
     );
     return (await this.present([paid]))[0];
+  }
+
+  /** R19: the amount must equal the fine and the date must be a real date that is not in the future. */
+  private parsePayment(body: PaymentBody, fineAmountEgp: number): Date {
+    const { amountEgp, paidAt } = body ?? {};
+    if (typeof amountEgp !== 'number' || !Number.isFinite(amountEgp)) {
+      throw new BadRequestException('amountEgp is required and must be a number.');
+    }
+    if (amountEgp !== fineAmountEgp) {
+      throw new BadRequestException(
+        `Only the full amount can be recorded: this fine is ${fineAmountEgp} EGP, not ${amountEgp} EGP.`,
+      );
+    }
+    const date = parseDateOnly(paidAt);
+    if (!date) throw new BadRequestException('paidAt is required and must be a date (YYYY-MM-DD).');
+    if (date > startOfUtcDay(this.clock.now())) {
+      throw new BadRequestException('paidAt cannot be in the future.');
+    }
+    return date;
   }
 
   /** Adds item, loan and borrower details for display; keeps every contract field as-is. */
@@ -230,7 +269,8 @@ export class FinesService implements FinesHook {
           borrowerId: f.borrowerId,
           amountEgp: f.amountEgp,
           lateDays: f.lateDays,
-          paidAt: f.paidAt,
+          paidAt: f.paidAt && toDateOnly(f.paidAt),
+          paidAmountEgp: f.paidAmountEgp,
           paid: !!f.paidAt,
           itemName: loan ? itemName.get(String(loan.itemId)) : undefined,
           dueAt: loan?.dueAt,

@@ -14,6 +14,7 @@ import { ItemStatus, RequestStatus } from '../database/enums';
 import { ItemsService } from '../items/items.service';
 import { ClockService } from '../clock/clock.service';
 import { NotificationsService, NotificationType } from '../notifications/notifications.service';
+import { parseDateOnly, startOfUtcDay } from '../common/dates';
 import { FinesService } from '../overdue/fines.service';
 import type { AuthUser } from '../auth/auth.service';
 
@@ -35,23 +36,6 @@ export const RequestRejection = {
 export type RequestRejectionCode = (typeof RequestRejection)[keyof typeof RequestRejection];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function startOfUtcDay(d: Date) {
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-}
-
-function parseDateInput(value: unknown): Date | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (!DATE_ONLY_RE.test(trimmed)) return null;
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) return null;
-  if (parsed.toISOString().slice(0, 10) !== trimmed) {
-    return null;
-  }
-  return parsed;
-}
 
 /** Throws an HTTP error with body { statusCode, code, message } so UI and tests can tell reasons apart. */
 function reject(status: HttpStatus, code: RequestRejectionCode, message: string): never {
@@ -107,13 +91,13 @@ export class RequestsService {
     }
 
     const now = this.clock.now();
-    const startDate = parseDateInput(body.startDate);
+    const startDate = parseDateOnly(body.startDate);
     if (!startDate) {
       reject(HttpStatus.BAD_REQUEST, RequestRejection.INVALID_DATES, 'startDate is invalid.');
     }
 
     const maxMs = item.maxBorrowDays * DAY_MS;
-    const endDate = parseDateInput(body.endDate);
+    const endDate = parseDateOnly(body.endDate);
     if (!endDate) {
       reject(HttpStatus.BAD_REQUEST, RequestRejection.INVALID_DATES, 'endDate is invalid.');
     }
@@ -282,10 +266,7 @@ export class RequestsService {
     const userIds = [...new Set(requests.map((r) => String(r.userId)))];
 
     const [items, users] = await Promise.all([
-      this.itemModel.find(
-        { _id: { $in: itemIds } },
-        'name category status maxBorrowDays',
-      ),
+      this.itemModel.find({ _id: { $in: itemIds } }, 'name category status maxBorrowDays'),
       this.userModel.find({ _id: { $in: userIds } }, 'name universityId'),
     ]);
 

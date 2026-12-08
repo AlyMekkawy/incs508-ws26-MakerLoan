@@ -149,17 +149,21 @@ describe('Story: sign-up → request → approval → pickup → reminder → ov
     expect(fine).toMatchObject({ amountEgp: 100, paid: false, loanStatus: 'RETURNED' });
   });
 
-  it('10. R12: Finance records the payment and the student can request again', async () => {
+  it('10. R12/R19/R20: Finance records the payment and the student can request again', async () => {
     const [fine] = (
       await http()
         .get('/fines?borrowerUniversityId=S8001&status=unpaid')
         .set(bearer(t.finance))
         .expect(200)
     ).body;
-    await http().post(`/fines/${fine.id}/pay`).set(bearer(t.finance)).expect(200);
+    const now = (await http().get('/demo/clock')).body.now as string;
+    await http()
+      .post(`/fines/${fine.id}/pay`)
+      .set(bearer(t.finance))
+      .send({ amountEgp: fine.amountEgp, paidAt: now.slice(0, 10) })
+      .expect(200);
 
     const [glue] = (await http().get('/items?q=Hot Glue Gun')).body;
-    const now = (await http().get('/demo/clock')).body.now as string;
     const end = new Date(Date.parse(now) + 2 * DAY).toISOString().slice(0, 10);
     const res = await http()
       .post('/requests')
