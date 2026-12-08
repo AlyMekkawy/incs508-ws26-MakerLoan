@@ -45,9 +45,7 @@ async function requestItem(page: Page, name: string) {
   await page.getByRole('button', { name: 'Submit request' }).click();
 }
 
-test('landing page, catalogue filters and item details work logged out (R06, R07)', async ({
-  page,
-}) => {
+test('landing page, catalogue filters and item details work logged out (R06)', async ({ page }) => {
   await page.goto('/');
   await expect(main(page)).toContainText('of 15 items available');
   await main(page).getByRole('link', { name: 'Log in' }).click();
@@ -72,14 +70,13 @@ test('landing page, catalogue filters and item details work logged out (R06, R07
   await expect(page.locator('.item-card')).toContainText('Digital Multimeter');
   await page.locator('.item-card').getByRole('link', { name: 'Details' }).click();
   await expect(page.getByTestId('item-status')).toHaveText('Borrowed');
-  await expect(page.getByTestId('safety-briefing-status')).toHaveText('Not required');
+  await expect(page.getByText('Safety briefing')).toHaveCount(0);
   await expect(page.getByTestId('item-gps')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Request this item' })).toHaveCount(0);
   await page.getByRole('link', { name: '← Catalogue' }).click();
 
   await openItem(page, 'Laser Cutter 60W');
-  await expect(page.getByTestId('safety-notice')).toBeVisible();
-  await expect(page.getByTestId('safety-briefing-status')).toHaveText('Required before borrowing');
+  await expect(page.getByText(/safety/i)).toHaveCount(0); // R07 removed
   await page.getByRole('link', { name: 'Request this item' }).click();
   await expect(main(page)).toContainText('to make a borrow request');
 });
@@ -93,8 +90,9 @@ test('protected pages ask logged-out visitors to log in (R03)', async ({ page })
     '/outbox',
     '/desk',
     '/desk/requests',
-    '/safety',
     '/finance/fines',
+    '/finance/payments',
+    '/finance/equipment',
     '/admin',
     '/demo',
   ]) {
@@ -134,15 +132,15 @@ test('each role sees only its menu and is refused elsewhere (R03)', async ({ pag
   const restricted: Record<string, string> = {
     '/desk': 'Check-out & returns',
     '/desk/requests': 'Borrow requests',
-    '/safety': 'Safety training',
     '/finance/fines': 'Fines & payments',
+    '/finance/payments': 'Payments report',
+    '/finance/equipment': 'Equipment costs',
     '/admin': 'User roles',
   };
   const allowed: Record<string, string[]> = {
     S1001: [],
     T2001: ['/desk', '/desk/requests'],
-    T2002: ['/safety'],
-    T2003: ['/finance/fines'],
+    T2003: ['/finance/fines', '/finance/payments', '/finance/equipment'],
     T2004: Object.keys(restricted),
   };
   for (const [id, paths] of Object.entries(allowed)) {
@@ -163,7 +161,7 @@ test('each role sees only its menu and is refused elsewhere (R03)', async ({ pag
   }
   // every menu entry opens a page with a heading (IT Admin sees them all)
   const links = await menu(page).getByRole('link').all();
-  expect(links.length).toBeGreaterThanOrEqual(11);
+  expect(links.length).toBeGreaterThanOrEqual(12);
   for (const link of links) {
     const href = (await link.getAttribute('href'))!;
     await link.click();
@@ -172,39 +170,24 @@ test('each role sees only its menu and is refused elsewhere (R03)', async ({ pag
   }
 });
 
-test('GPS is shown to safety officers only', async ({ page }) => {
-  await as(page, 'T2002', '/items');
+test('GPS is shown to IT admins only', async ({ page }) => {
+  await as(page, 'T2003', '/items');
+  await openItem(page, 'Laser Cutter 60W');
+  await expect(page.getByTestId('item-gps')).toHaveCount(0);
+  await as(page, 'T2004', '/items');
   await openItem(page, 'Laser Cutter 60W');
   await expect(page.getByTestId('item-gps')).toBeVisible();
 });
 
-test('untrained borrower is rejected until the safety officer records training (R14, R15)', async ({
+test('the Safety Officer role and safety pages no longer exist (R07, R14, R15 removed)', async ({
   page,
 }) => {
   await as(page, 'S1001', '/requests/new');
   await requestItem(page, 'Jigsaw');
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'Safety briefing required: you' }),
-  ).toBeVisible();
-
-  await as(page, 'T2002', '/safety');
-  const search = page.getByPlaceholder('e.g. S1001, S1002');
-  await search.fill('S0000');
-  await page.getByRole('button', { name: 'Search' }).click();
-  await expect(main(page).getByRole('alert')).toContainText('No user with university ID S0000');
-  await search.fill('s1001');
-  await page.getByRole('button', { name: 'Search' }).click();
-  await pick(page, 'Jigsaw');
-  await expect(main(page)).toContainText('NOT trained on Jigsaw');
-  await page.getByRole('button', { name: 'Record training' }).click();
-  await expect(main(page).getByRole('alert')).toContainText('Safety training recorded');
-  await expect(page.getByRole('button', { name: 'Already Trained' })).toBeDisabled();
-  await expect(row(page, 'Jigsaw')).toContainText('S1001');
-
-  await as(page, 'S1001', '/requests/new');
-  await requestItem(page, 'Jigsaw');
-  await expect(page).toHaveURL(/\/requests$/);
+  await expect(page).toHaveURL(/\/requests$/); // no training check any more
   await expect(row(page, 'Jigsaw')).toContainText('Waiting for the Loan Desk');
+  await page.goto('/safety');
+  await expect(page.getByText('404')).toBeVisible();
 });
 
 test('request form enforces the maximum period (R08)', async ({ page }) => {
@@ -294,8 +277,6 @@ test('check-out, live item status and return (R05, R09)', async ({ page, context
   };
   const alert = main(page).getByRole('alert');
 
-  await checkout('S1001', 'CNC Router');
-  await expect(alert).toContainText('has not completed safety training');
   await checkout('S5555', 'Arduino Uno Kit'); // reserved for S1001
   await expect(alert).toContainText('reserved for someone else');
   await checkout('S1001', 'Arduino Uno Kit');
@@ -311,7 +292,7 @@ test('check-out, live item status and return (R05, R09)', async ({ page, context
   await expect(item.getByTestId('item-status')).toHaveText('Available', { timeout: 5_000 }); // R09
 });
 
-test('overdue borrower is blocked until finance records the payment (R12, R13)', async ({
+test('overdue borrower is blocked until finance records the full payment (R12, R13, R17-R19)', async ({
   page,
 }) => {
   await as(page, 'S1002', '/fines');
@@ -329,12 +310,30 @@ test('overdue borrower is blocked until finance records the payment (R12, R13)',
   await page.getByLabel('Borrower university ID').fill('S1001');
   await expect(main(page)).toContainText('No unpaid fines.');
   await page.getByLabel('Borrower university ID').fill('S1002');
+  const amount = page.getByLabel('Amount paid by S1002 (EGP)');
+  await amount.fill('1'); // R19: partial payments are rejected
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  await expect(main(page).getByRole('alert')).toContainText('full amount');
+  await amount.fill('9999'); // R19: so are excess payments
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  await expect(main(page).getByRole('alert')).toContainText('full amount');
+  await amount.fill('200');
   await page.getByRole('button', { name: 'Record payment' }).click();
   await expect(main(page).getByRole('alert')).toContainText('Fine payment recorded for S1002');
   await page.getByLabel('Show').selectOption('paid');
-  await expect(row(page, 'S1002')).toContainText('Paid on');
+  await expect(row(page, 'S1002')).toContainText('Paid 200 EGP on');
   await page.getByLabel('Show').selectOption('all');
   await expect(row(page, 'S1002')).toHaveCount(1);
+
+  // R17, R18: the payment shows up in the report and the CSV export
+  await page.goto('/finance/payments');
+  await expect(row(page, 'S1002')).toBeVisible();
+  await page.getByLabel('Paid from').fill('2999-01-01');
+  await expect(main(page)).toContainText('No payments in this period.');
+  await page.getByLabel('Paid from').fill('');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  expect((await download).suggestedFilename()).toBe('fine-payments.csv');
 
   await as(page, 'S1002', '/fines');
   await expect(page.getByTestId('not-blocked-banner')).toBeVisible();
@@ -362,7 +361,6 @@ test('IT admin finds staff and assigns roles; students stay students (R04)', asy
   await expect(page.getByLabel('New role').locator('option')).toHaveText([
     'Student',
     'Loan-Desk Worker',
-    'Safety Officer',
     'IT Admin',
   ]);
   await expect(save).toBeDisabled();
@@ -442,3 +440,16 @@ test('a borrower blocked by an unpaid fine cannot be handed an item at the desk 
    before borrowing' text, R02 borrower ID on the desk queue, and R06 a visitor seeing an approved
    item as Reserved. A new last story, the R12 desk check-out of a fine-blocked borrower, exposed
    the same app defect as fines.e2e ('Checked out ... to S1001'). The app is now fixed. 14 pass. */
+
+test('Finance records equipment costs (R16)', async ({ page }) => {
+  await as(page, 'T2003', '/finance/equipment');
+  const cnc = row(page, 'CNC Router');
+  await cnc.getByLabel('Purchase cost of CNC Router').fill('50000');
+  await cnc.getByLabel('Purchase date of CNC Router').fill('2025-09-01');
+  await cnc.getByLabel('Replacement cost of CNC Router').fill('65000');
+  await cnc.getByRole('button', { name: 'Save' }).click();
+  await expect(main(page).getByRole('alert')).toContainText('Costs saved for CNC Router');
+  await cnc.getByLabel('Purchase cost of CNC Router').fill('-5');
+  await cnc.getByRole('button', { name: 'Save' }).click();
+  await expect(main(page).getByRole('alert')).toContainText('non-negative');
+});

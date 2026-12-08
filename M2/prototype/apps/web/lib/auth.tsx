@@ -3,15 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, setToken, getToken, UNAUTHORIZED_EVENT } from './api';
 
-export type Role = 'STUDENT' | 'LOAN_DESK' | 'SAFETY_OFFICER' | 'FINANCE_OFFICER' | 'IT_ADMIN';
+export type Role = 'STUDENT' | 'LOAN_DESK' | 'FINANCE_OFFICER' | 'IT_ADMIN';
 
-export const ROLES: Role[] = [
-  'STUDENT',
-  'LOAN_DESK',
-  'SAFETY_OFFICER',
-  'FINANCE_OFFICER',
-  'IT_ADMIN',
-];
+export const ROLES: Role[] = ['STUDENT', 'LOAN_DESK', 'FINANCE_OFFICER', 'IT_ADMIN'];
 
 export interface User {
   id: string;
@@ -38,7 +32,6 @@ const AuthContext = createContext<AuthState | null>(null);
 export const ROLE_LABEL: Record<Role, string> = {
   STUDENT: 'Student',
   LOAN_DESK: 'Loan-Desk Worker',
-  SAFETY_OFFICER: 'Safety Officer',
   FINANCE_OFFICER: 'Finance Officer',
   IT_ADMIN: 'IT Admin',
 };
@@ -47,7 +40,6 @@ export const ROLE_LABEL: Record<Role, string> = {
 export const HOME_BY_ROLE: Record<Role, string> = {
   STUDENT: '/items',
   LOAN_DESK: '/desk',
-  SAFETY_OFFICER: '/items',
   FINANCE_OFFICER: '/finance/fines',
   IT_ADMIN: '/admin',
 };
@@ -56,7 +48,6 @@ export const HOME_BY_ROLE: Record<Role, string> = {
 const MOCK_USERS: Record<Role, User> = {
   STUDENT: mock('S1001', 'STUDENT_ID', 'Sara Student', 'STUDENT'),
   LOAN_DESK: mock('T2001', 'STAFF_ID', 'Laila LoanDesk', 'LOAN_DESK'),
-  SAFETY_OFFICER: mock('T2002', 'STAFF_ID', 'Samir Safety', 'SAFETY_OFFICER'),
   FINANCE_OFFICER: mock('T2003', 'STAFF_ID', 'Fatma Finance', 'FINANCE_OFFICER'),
   IT_ADMIN: mock('T2004', 'STAFF_ID', 'Adel Admin', 'IT_ADMIN'),
 };

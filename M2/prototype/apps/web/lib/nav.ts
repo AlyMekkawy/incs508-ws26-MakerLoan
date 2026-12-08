@@ -20,14 +20,12 @@ export interface NavItem {
   soon?: boolean;
 }
 
-export type NavSection =
-  'Browse' | 'My account' | 'Loan Desk' | 'Safety' | 'Finance' | 'Admin' | 'Demo';
+export type NavSection = 'Browse' | 'My account' | 'Loan Desk' | 'Finance' | 'Admin' | 'Demo';
 
 export const NAV_SECTIONS: NavSection[] = [
   'Browse',
   'My account',
   'Loan Desk',
-  'Safety',
   'Finance',
   'Admin',
   'Demo',
@@ -61,15 +59,20 @@ export const NAV: NavItem[] = [
   },
 
   {
-    href: '/safety',
-    label: 'Safety training',
-    section: 'Safety',
-    audience: ['SAFETY_OFFICER'],
-  },
-
-  {
     href: '/finance/fines',
     label: 'Fines & payments',
+    section: 'Finance',
+    audience: ['FINANCE_OFFICER'],
+  },
+  {
+    href: '/finance/payments',
+    label: 'Payments report',
+    section: 'Finance',
+    audience: ['FINANCE_OFFICER'],
+  },
+  {
+    href: '/finance/equipment',
+    label: 'Equipment costs',
     section: 'Finance',
     audience: ['FINANCE_OFFICER'],
   },

@@ -55,7 +55,7 @@ function CataloguePage() {
   return (
     <>
       <h1>
-        Equipment catalogue <ReqTag ids="R06 R07" />
+        Equipment catalogue <ReqTag ids="R06" />
       </h1>
       <div className="filters">
         <input
@@ -103,9 +103,6 @@ function CataloguePage() {
               </Link>
               <div className="item-tags">
                 <StatusBadge status={it.status} />
-                {it.requiresSafetyBriefing && (
-                  <span className="tag tag-warn">⚠ Safety briefing</span>
-                )}
               </div>
               <div className="item-card-foot">
                 <span className="muted">Max {it.maxBorrowDays} d</span>

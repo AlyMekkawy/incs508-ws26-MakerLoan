@@ -2,12 +2,12 @@
 
 import { ReqTag } from '@/lib/ui';
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, apiPost } from '@/lib/api';
 import RequireRole from '@/components/RequireRole';
 import { Button } from '@/components/ui';
 import { days, Fine, formatDate, formatDay } from '@/lib/fines';
 
-/** R12: Finance Officers list unpaid fines and record fine payment completion to lift borrow blocks. */
+/** R12, R19, R20: Finance Officers record the full payment (amount + date) of a fine; the borrow block lifts once no unpaid fine is left. */
 export default function FinanceFinesPage() {
   return (
     <RequireRole roles={['FINANCE_OFFICER']}>
@@ -22,6 +22,7 @@ function FinanceFines() {
   const [show, setShow] = useState<Show>('unpaid');
   const [borrower, setBorrower] = useState('');
   const [fines, setFines] = useState<Fine[] | null>(null);
+  const [today, setToday] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -37,11 +38,17 @@ function FinanceFines() {
     return () => clearTimeout(t);
   }, [refresh]);
 
-  async function onPay(fine: Fine) {
+  useEffect(() => {
+    api<{ now: string }>('/demo/clock')
+      .then((c) => setToday(c.now.slice(0, 10)))
+      .catch(() => undefined);
+  }, []);
+
+  async function onPay(fine: Fine, amountEgp: number, paidAt: string) {
     setBusyId(fine.id);
     setMsg(null);
     try {
-      await api<Fine>(`/fines/${fine.id}/pay`, { method: 'POST' });
+      await apiPost<Fine>(`/fines/${fine.id}/pay`, { amountEgp, paidAt });
       setMsg({
         ok: true,
         text: `Fine payment recorded for ${fine.borrowerUniversityId}. They can make borrow requests again unless other fines are unpaid.`,
@@ -57,7 +64,7 @@ function FinanceFines() {
   return (
     <>
       <h1>
-        Fines <ReqTag ids="R12 R13" />
+        Fines <ReqTag ids="R12 R13 R19 R20" />
       </h1>
       {msg && (
         <p className={msg.ok ? '' : 'error'} role="alert">
@@ -113,16 +120,17 @@ function FinanceFines() {
                 </td>
                 <td>
                   {f.paid ? (
-                    <>Paid on {formatDay(f.paidAt)}</>
+                    <>
+                      Paid {f.paidAmountEgp} EGP on {formatDay(f.paidAt)}
+                    </>
                   ) : (
-                    <Button
-                      type="button"
-                      loading={busyId === f.id}
+                    <PayForm
+                      fine={f}
+                      today={today}
+                      busy={busyId === f.id}
                       disabled={!!busyId}
-                      onClick={() => onPay(f)}
-                    >
-                      Record payment
-                    </Button>
+                      onPay={onPay}
+                    />
                   )}
                 </td>
               </tr>
@@ -131,5 +139,47 @@ function FinanceFines() {
         </table>
       )}
     </>
+  );
+}
+
+interface PayFormProps {
+  fine: Fine;
+  today: string;
+  busy: boolean;
+  disabled: boolean;
+  onPay: (fine: Fine, amountEgp: number, paidAt: string) => void;
+}
+
+/** R19: amount and date; the API rejects anything but the full amount (partial, excess). */
+function PayForm({ fine, today, busy, disabled, onPay }: PayFormProps) {
+  const [amount, setAmount] = useState(String(fine.amountEgp));
+  const [date, setDate] = useState('');
+
+  return (
+    <form
+      style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onPay(fine, Number(amount), date || today);
+      }}
+    >
+      <input
+        aria-label={`Amount paid by ${fine.borrowerUniversityId} (EGP)`}
+        type="number"
+        min={0}
+        required
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+      />
+      <input
+        aria-label={`Payment date for ${fine.borrowerUniversityId}`}
+        type="date"
+        value={date || today}
+        onChange={(e) => setDate(e.target.value)}
+      />
+      <Button type="submit" loading={busy} disabled={disabled}>
+        Record payment
+      </Button>
+    </form>
   );
 }

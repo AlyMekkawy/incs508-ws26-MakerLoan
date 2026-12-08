@@ -32,7 +32,6 @@ export default function Home() {
         <h1>Check it. Request it. Make it.</h1>
         <p className="lede">
           See what is on the shelf right now and request equipment without walking to the loan desk.
-          Safety-relevant tools are only handed out to people with a recorded briefing.
         </p>
         <div className="hero-actions">
           <Link href="/items" className="btn">

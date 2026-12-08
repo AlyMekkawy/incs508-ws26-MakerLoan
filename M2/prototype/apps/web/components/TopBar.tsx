@@ -58,7 +58,7 @@ export default function TopBar({
         <button
           className="req-toggle"
           aria-pressed={showReq}
-          title="Show which requirement (R01–R15) each part of the page demonstrates"
+          title="Show which requirement (R01–R20) each part of the page demonstrates"
           onClick={() => setShowReq(!showReq)}
         >
           R-tags {showReq ? 'on' : 'off'}

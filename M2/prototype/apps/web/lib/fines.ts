@@ -6,7 +6,9 @@ export interface Fine {
   amountEgp: number;
   lateDays: number;
   paid: boolean;
+  /** Payment date, YYYY-MM-DD (R19). */
   paidAt?: string;
+  paidAmountEgp?: number;
   itemName?: string;
   dueAt?: string;
   returnedAt?: string;

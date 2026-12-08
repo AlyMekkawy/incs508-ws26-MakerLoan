@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import request from 'supertest';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { Fine, Notification, User } from '../src/database/schemas';
 import { ClockService } from '../src/clock/clock.service';
 import { FinesService } from '../src/overdue/fines.service';

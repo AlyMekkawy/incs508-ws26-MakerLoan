@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { Item, SAFETY_NOTICE, StatusBadge } from '@/lib/items';
+import { Item, StatusBadge } from '@/lib/items';
 import { Button, SelectField, TextField, useToast } from '@/components/ui';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -26,7 +26,6 @@ type Errors = Partial<Record<Field, string>>;
 const FIELD_FOR_CODE: Record<string, Field> = {
   INVALID_ITEM: 'item',
   ITEM_UNAVAILABLE: 'item',
-  SAFETY_TRAINING_REQUIRED: 'item',
   START_IN_PAST: 'start',
   INVALID_DATES: 'end',
   PERIOD_TOO_LONG: 'end',
@@ -142,7 +141,7 @@ function NewRequestPage() {
     return (
       <div>
         <h1>
-          Request an item <ReqTag ids="R08 R02 R12 R15" />
+          Request an item <ReqTag ids="R08 R02 R12" />
         </h1>
         <p>
           Please <Link href="/login">log in</Link> to make a borrow request.
@@ -159,7 +158,7 @@ function NewRequestPage() {
         </Link>
       </p>
       <h1>
-        Request an item <ReqTag ids="R08 R02 R12 R15" />
+        Request an item <ReqTag ids="R08 R02 R12" />
       </h1>
       <p className="muted">
         The Loan Desk reviews every request. You will get a notification when it is approved or
@@ -201,7 +200,6 @@ function NewRequestPage() {
             item ? (
               <>
                 <StatusBadge status={item.status} />
-                {item.requiresSafetyBriefing && <> ⚠ {SAFETY_NOTICE}</>}
               </>
             ) : undefined
           }

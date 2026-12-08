@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, API_URL } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { Item, SAFETY_NOTICE, StatusBadge } from '@/lib/items';
+import { Item, StatusBadge } from '@/lib/items';
 
 export default function ItemDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -58,7 +58,7 @@ export default function ItemDetailPage() {
         <Link href="/items">← Catalogue</Link>
       </p>
       <h1>
-        {item.name} <ReqTag ids="R06 R07 R09" />
+        {item.name} <ReqTag ids="R06 R09" />
       </h1>
       <p>
         <StatusBadge status={item.status} />{' '}
@@ -66,11 +66,6 @@ export default function ItemDetailPage() {
           Last updated {new Date(item.updatedAt).toLocaleTimeString()}
         </span>
       </p>
-      {item.requiresSafetyBriefing && (
-        <p className="notice" role="note" data-testid="safety-notice">
-          ⚠ {SAFETY_NOTICE}
-        </p>
-      )}
       <dl>
         <dt>Category</dt>
         <dd>{item.category}</dd>
@@ -78,14 +73,10 @@ export default function ItemDetailPage() {
         <dd>
           {item.maxBorrowDays} day{item.maxBorrowDays === 1 ? '' : 's'}
         </dd>
-        <dt>Safety briefing</dt>
-        <dd data-testid="safety-briefing-status">
-          {item.requiresSafetyBriefing ? 'Required before borrowing' : 'Not required'}
-        </dd>
-        {/* The API only sends GPS to Safety Officers and IT Admins. */}
+        {/* The API only sends GPS to IT Admins. */}
         {item.gpsLat !== undefined && item.gpsLng !== undefined && (
           <>
-            <dt>GPS location (Safety Officer only)</dt>
+            <dt>GPS location (IT Admin only)</dt>
             <dd data-testid="item-gps">
               {item.gpsLat.toFixed(5)}, {item.gpsLng.toFixed(5)}
             </dd>

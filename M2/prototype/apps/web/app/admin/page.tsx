@@ -104,7 +104,7 @@ function RoleAssignment() {
                   Finance Officer (current role)
                 </option>
               )}
-              {(['STUDENT', 'LOAN_DESK', 'SAFETY_OFFICER', 'IT_ADMIN'] as const).map((r) => (
+              {(['STUDENT', 'LOAN_DESK', 'IT_ADMIN'] as const).map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
                 </option>
