@@ -4,7 +4,7 @@ for
 
 ## MakerLoan
 
-Version 2.0 
+Version 2.1 
 
 Prepared by Aly Elmekawy
 
@@ -75,6 +75,7 @@ GIU – Team Cute Pup
 | Name | Date | Reason For Changes | Version |
 | --- | --- | --- | --- |
 | Aly Moataz | 8/12/2026 | Remove safety handling as a feature for milestone 2  | 2.0 |
+| Aly Moataz | 11/12/2026 | Add Finance Officer screenshots, some revisions and inconsistincies fixed   | 2.1 |
 
 
 ## 1. Introduction
@@ -89,7 +90,7 @@ The scope of this document is to cover the equipment borrowing lifecycle, includ
 
 ### 1.2 Document Conventions
 
-This document will not use any specific conventions related to typography. Requirements are going to be numbered with an ID. Features are prefixed with F1 – F5, with requirements prefixed as R01- R20, and Bonus Requirements listed in section 6 as B01 – B05.
+This document will not use any specific conventions related to typography. Requirements are going to be numbered with an ID. Features are prefixed with F1 – F6, with requirements prefixed as R01- R20, and Bonus Requirements listed in section 6 as B01 – B03.
 
 Additional tables will be denoted such as P1 – P5. These are included in section 6: Glossary.
 
@@ -138,7 +139,7 @@ MakerLoan exists as its own independent system, however it still is under the un
 
 The system is decomposed by bounded contexts as follows: authentication & identity, item tracking, inventory management, overdue handling, and financial reporting. These areas are critical and foundationally supportive to the borrowing lifecycle and objectives of the makerspace.
 
-![](images/01-System-Context.jpg)
+![](images/01-System-Context.png)
 
 *Figure 1. High-level overview of the MakerLoan system and its external interfaces*
 
@@ -158,7 +159,6 @@ The functionality of MakerLoan is categorized into five functional areas. Each a
 - Providing equipment availability and status information.
 - Recording of equipment check-outs and returns.
 - Associating borrowed equipment with borrowers.
-- Providing specific safety briefing information for eligible equipment.
 
 #### F3: Inventory Management
 
@@ -173,7 +173,7 @@ The functionality of MakerLoan is categorized into five functional areas. Each a
 - Calculation of overdue fines
 - Enforcing borrowing restrictions on overdue borrowers
 
-#### F5: Financial Handling and Reporting
+#### F6: Financial Handling and Reporting
 
 - Recording and updating equipment purchase costs and date
 - Generating fine payment reports 
@@ -185,13 +185,13 @@ The functionality of MakerLoan is categorized into five functional areas. Each a
 ![](images/02-Functional-Decomposition.png)
 Figure 2. Overview of MakerLoan's major functional features and their sub features.
 
-The individual requirements associated with each functional area are specified in detail in Section 3 of this document.
+The individual requirements associated with each functional area are specified in detail in Section 4 of this document.
 
 ### 2.3 User Classes and Characteristics
 
 The users of MakerLoan include borrowers, loan desk student workers, safety officers, and IT admins. The provision of different levels of access according to each user’s responsibilities and needs is imperative to MakerLoan.
 
-The primary user classes are borrowers and loan desk student workers, as they are the primary source and responders to data. They are directly involved in the equipment borrowing lifecycle and interact with the system most frequently. Safety Officers and IT admins provide supporting functions to the domain space. Finance officers have a more specific set of operations and needs.
+The primary user classes are borrowers and loan desk student workers, as they are the primary source and responders to data. They are directly involved in the equipment borrowing lifecycle and interact with the system most frequently.  IT admins provide supporting functions to the domain space. Finance officers have a more specific set of operations and needs related to budgets and fines.
 
 Table 1 provides a description of each identified user class.
 
@@ -233,7 +233,7 @@ Futhermore, during development of MakerLoan there were no external services allo
 MakerLoan’s prototype provides documentation on how to set up the prototype for further development or contributions. The following handouts and what they document is delivered alongside MakerLoan:
 
 - README.md: Installation, configuration, running and testing the MakerLoan prototype, setting up the database, demo accounts, technical guidance for future developers and contributors.
-- DEMO.md: A step-by-step demonstration of all 18 requirements, including setting up, account credentials, user actions and their expected results.
+- DEMO.md: A step-by-step demonstration of all 17 requirements, including setting up, account credentials, user actions and their expected results.
 - PERMISSIONS.md: Dictates the permissions for each role, which endpoints it may access, and restrictions on sensitive information and or operations.
 - TRACEABILITY.md: Links requirements to each interface page, endpoint and test. For validation purposes
 
@@ -268,8 +268,16 @@ The per role differences in interface are as follows:
 ![](images/07-request-review.png)
 ![](images/08-checkout-returns.png)
 
-#### !!!!!!!!!!!!!!!!!!!!!!!!!!!![TODO] Safety Officers: interfaces will provide them with a search functionality on university IDs, an equipment selection control, the borrowing user’s training status if any, and a control to record any completed training.!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-![](images/13-safety-training.png)
+#### Finance Officers: interfaces provides them with a page "Fines & Payments" to search for paid or unpaid fines on an input borrower university ID. 
+![](images/finance-officer-fines.png)
+
+A page "Equipment Costs" to record the costs of all equipment along with their costs of replacement estimate. 
+![](images/finance-officer-equipment-costs.png)
+
+
+And a page "Payments Report" to generate reports based on a date range then export to CSV 
+![](images/finance-officer-payments-report.png)
+
 
 #### IT Admins: interface will allow finding staff accounts and registering permitted roles.
 
