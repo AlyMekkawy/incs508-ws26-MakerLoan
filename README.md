@@ -20,15 +20,15 @@
 
 - [Software Requirements Specification](M1/SRS.md)
 - [AI Use Disclosure](AI-USE.md)
-- [Traceability Matrix (R01–R15)](docs/TRACEABILITY.md)
-- [Permission Matrix](docs/PERMISSIONS.md)
-- [Prototype Demo Walkthrough Script](M1/prototype/DEMO.md)
-- [Prototype Setup & Run Instructions](M1/prototype/README.md)
+- [Traceability Matrix (R01–R20)](M2/prototype/docs/TRACEABILITY.md)
+- [Permission Matrix](M2/prototype/docs/PERMISSIONS.md)
+- [Prototype Demo Walkthrough Script](M2/prototype/DEMO.md)
+- [Prototype Setup & Run Instructions](M2/prototype/README.md)
 
 ## Quick Start (Prototype)
 
 ```bash
-cd M1/prototype
+cd M2/prototype
 npm install
 npm run dev        # API on http://localhost:4000, Web on http://localhost:3000
 npm test           # API unit and integration tests

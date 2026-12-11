@@ -14,7 +14,7 @@ import { Roles } from '../auth/decorators';
 import { IdType, Role } from '../database/enums';
 import { User } from '../database/schemas';
 
-const assignableRoles = [Role.STUDENT, Role.LOAN_DESK, Role.IT_ADMIN];
+const assignableRoles = [Role.STUDENT, Role.LOAN_DESK, Role.FINANCE_OFFICER, Role.IT_ADMIN];
 const pick = ({ id, universityId, idType, name, email, role }: any) => ({
   id,
   universityId,

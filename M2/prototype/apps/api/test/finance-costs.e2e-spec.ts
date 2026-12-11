@@ -49,7 +49,6 @@ describe('Equipment costs (R16)', () => {
       {},
       { purchaseCostEgp: -1 },
       { replacementCostEgp: '100' },
-      { purchaseCostEgp: null },
       { purchaseCostEgp: Number.MAX_SAFE_INTEGER + 1 },
       { purchaseDate: 'yesterday' },
       { purchaseDate: '2025-02-30' },
@@ -59,6 +58,14 @@ describe('Equipment costs (R16)', () => {
     expect((await setCosts({}).expect(400)).body.message).toMatch(/at least one/i);
     const read = await http().get(`/items/${itemId}`).set(as('T2003')).expect(200);
     expect(read.body).toMatchObject({ ...costs, replacementCostEgp: 16000 });
+  });
+
+  it('null clears a saved value and leaves the others', async () => {
+    await setCosts({ purchaseCostEgp: null, purchaseDate: null }).expect(200);
+    const { body } = await http().get(`/items/${itemId}`).set(as('T2003')).expect(200);
+    expect(body.purchaseCostEgp ?? null).toBeNull();
+    expect(body.purchaseDate ?? null).toBeNull();
+    expect(body.replacementCostEgp).toBe(16000);
   });
 
   it('answers 404 for an unknown or malformed item id', async () => {

@@ -13,6 +13,7 @@ import { ItemStatus, LoanStatus, RequestStatus } from '../database/enums';
 import { ItemsService } from '../items/items.service';
 import { AuthUser } from '../auth/auth.service';
 import { ClockService } from '../clock/clock.service';
+import { NotificationsService, NotificationType } from '../notifications/notifications.service';
 
 export const FINES_SERVICE = 'FinesService';
 export interface FinesHook {
@@ -38,6 +39,7 @@ export class LoansService {
     @InjectModel(BorrowRequest.name) private requests: Model<BorrowRequest>,
     private items: ItemsService,
     private clock: ClockService,
+    private notifications: NotificationsService,
     @Optional() @Inject(FINES_SERVICE) private fines?: FinesHook,
   ) {}
 
@@ -94,7 +96,7 @@ export class LoansService {
       if (request) {
         const expired = await this.requests.updateOne(
           { _id: request._id, status: RequestStatus.APPROVED },
-          { status: RequestStatus.EXPIRED },
+          { status: RequestStatus.EXPIRED, decisionReason: 'Cancelled because of an unpaid fine' },
         );
         const released = expired.modifiedCount
           ? await this.itemModel.findOneAndUpdate(
@@ -104,6 +106,14 @@ export class LoansService {
             )
           : null;
         if (released) this.items.changes.next(released);
+        if (expired.modifiedCount) {
+          await this.notifications.send(
+            borrower._id,
+            NotificationType.RESERVATION_CANCELLED,
+            `Your reservation for ${item.name} was cancelled because you have an unpaid fine. ` +
+              `You can request it again once all your fines are paid.`,
+          );
+        }
       }
       throw error;
     }

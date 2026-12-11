@@ -78,6 +78,9 @@ interface RowProps {
   onMessage: (msg: { ok: boolean; text: string }) => void;
 }
 
+/** Emptying a field that has a saved value clears it (null); one that was never set is left out. */
+const cleared = (saved?: number | string | null) => (saved == null ? undefined : null);
+
 function CostRow({ item, onSaved, onMessage }: RowProps) {
   const [purchase, setPurchase] = useState(String(item.purchaseCostEgp ?? ''));
   const [date, setDate] = useState(item.purchaseDate ?? '');
@@ -88,9 +91,9 @@ function CostRow({ item, onSaved, onMessage }: RowProps) {
     setBusy(true);
     try {
       const updated = await apiPatch<CostItem>(`/items/${item.id}/costs`, {
-        purchaseCostEgp: parseEgp(purchase),
-        purchaseDate: date || undefined,
-        replacementCostEgp: parseEgp(replacement),
+        purchaseCostEgp: parseEgp(purchase) ?? cleared(item.purchaseCostEgp),
+        purchaseDate: date || cleared(item.purchaseDate),
+        replacementCostEgp: parseEgp(replacement) ?? cleared(item.replacementCostEgp),
       });
       onSaved(updated);
       onMessage({ ok: true, text: `Costs saved for ${item.name}.` });

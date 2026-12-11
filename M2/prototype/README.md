@@ -101,6 +101,6 @@ constructor(private notifications: NotificationsService) {}
 await this.notifications.send(request.userId, NotificationType.REQUEST_APPROVED, `Your request for ${item.name} was approved.`);
 ```
 
-Types (and their email subjects) live in `NotificationType` / `subjectFor` in `notifications.service.ts`: `REQUEST_APPROVED`, `REQUEST_DENIED`, `RETURN_REMINDER`, `OVERDUE`, `FINE_PAID`. Add a new type there. F4's `Notifier` already forwards to this service through the `NOTIFICATIONS_SERVICE` token.
+Types (and their email subjects) live in `NotificationType` / `subjectFor` in `notifications.service.ts`: `REQUEST_APPROVED`, `REQUEST_DENIED`, `RESERVATION_CANCELLED`, `RETURN_REMINDER`, `OVERDUE`, `FINE_PAID`. Add a new type there. F4's `Notifier` already forwards to this service through the `NOTIFICATIONS_SERVICE` token.
 
 Endpoints (any signed-in user, own data only): `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `GET /outbox`. The bell polls the unread count every 15 s.

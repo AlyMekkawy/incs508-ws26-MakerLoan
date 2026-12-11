@@ -2,7 +2,7 @@
 
 Deny by default: every endpoint needs a signed-in user unless it is marked **public**. Endpoints with `@Roles(...)` allow only the listed roles. **IT Admin passes every check.** Not permitted → `403`; not signed in → `401`.
 
-IT Admin can assign the three assignable P5 roles: `STUDENT` (default), `LOAN_DESK` and `IT_ADMIN`. The Safety Officer role was removed in Milestone 2. Finance Officers record fine payments (R19) and manage costs and reports (F6).
+IT Admin can assign the four P5 roles: `STUDENT` (default), `LOAN_DESK`, `FINANCE_OFFICER` and `IT_ADMIN`. The Safety Officer role was removed in Milestone 2. Finance Officers record fine payments (R19) and manage costs and reports (F6).
 
 | Endpoint              | Public | Student | Loan Desk | Finance Officer | IT Admin |
 | --------------------- | :----: | :-----: | :-------: | :-------------: | :------: |

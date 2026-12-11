@@ -7,6 +7,7 @@ import { EmailOutbox, Notification, User } from '../database/schemas';
 export const NotificationType = {
   REQUEST_APPROVED: 'REQUEST_APPROVED',
   REQUEST_DENIED: 'REQUEST_DENIED',
+  RESERVATION_CANCELLED: 'RESERVATION_CANCELLED',
   RETURN_REMINDER: 'RETURN_REMINDER',
   OVERDUE: 'OVERDUE',
   FINE_PAID: 'FINE_PAID',
@@ -19,6 +20,8 @@ export function subjectFor(type: string) {
       return 'borrow request approved';
     case NotificationType.REQUEST_DENIED:
       return 'borrow request denied';
+    case NotificationType.RESERVATION_CANCELLED:
+      return 'reservation cancelled';
     case NotificationType.RETURN_REMINDER:
       return 'return reminder';
     case NotificationType.OVERDUE:

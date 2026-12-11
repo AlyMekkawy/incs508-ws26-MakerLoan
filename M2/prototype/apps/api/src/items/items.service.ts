@@ -24,7 +24,10 @@ export const canSeeGps = (role?: Role) => role === Role.IT_ADMIN;
 /** Only Finance Officers and IT Admins may see or edit an item's purchase and replacement costs. */
 export const canSeeCosts = (role?: Role) => role === Role.FINANCE_OFFICER || role === Role.IT_ADMIN;
 
-/** R16: body of PATCH /items/:id/costs; every field is optional but at least one is required. */
+/**
+ * R16: body of PATCH /items/:id/costs; every field is optional but at least one is required.
+ * `null` clears a saved value.
+ */
 export interface CostsBody {
   purchaseCostEgp?: unknown;
   purchaseDate?: unknown;
@@ -122,11 +125,15 @@ export class ItemsService {
     return this.view(doc!, role);
   }
 
-  private parseCosts(body: CostsBody): Partial<Item> {
-    const update: Partial<Item> = {};
+  private parseCosts(body: CostsBody) {
+    const update: { [K in keyof CostsBody]: Item[K] | null } = {};
     for (const field of ['purchaseCostEgp', 'replacementCostEgp'] as const) {
       const value = body?.[field];
       if (value === undefined) continue;
+      if (value === null) {
+        update[field] = null;
+        continue;
+      }
       if (
         typeof value !== 'number' ||
         !Number.isFinite(value) ||
@@ -137,7 +144,9 @@ export class ItemsService {
       }
       update[field] = value;
     }
-    if (body?.purchaseDate !== undefined) {
+    if (body?.purchaseDate === null) {
+      update.purchaseDate = null;
+    } else if (body?.purchaseDate !== undefined) {
       const date = parseDateOnly(body.purchaseDate);
       if (!date) throw new BadRequestException('purchaseDate must be a date (YYYY-MM-DD).');
       if (date > startOfUtcDay(this.clock.now())) {

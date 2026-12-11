@@ -34,7 +34,7 @@ function decision(r: MyRequest) {
     case 'FULFILLED':
       return <span className="muted">Picked up</span>;
     case 'EXPIRED':
-      return <span className="muted">Pickup period ended</span>;
+      return <span className="muted">{r.decisionReason || 'Pickup period ended'}</span>;
   }
 }
 

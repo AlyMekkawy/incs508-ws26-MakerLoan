@@ -1,6 +1,6 @@
 # MakerLoan Prototype: Demo Walkthrough Script (P4-08)
 
-This script provides a step-by-step ≈10-minute walkthrough touching all 15 requirements (**R01–R15**) in order.
+This script provides a step-by-step ≈10-minute walkthrough touching all 17 current requirements (**R01–R20**; R07, R14 and R15 were removed in Milestone 2).
 
 ---
 
@@ -29,7 +29,7 @@ npm run dev
 
 ---
 
-## 2. Walkthrough: All 15 Requirements
+## 2. Walkthrough: All 17 Requirements
 
 ### Phase 1: Authentication & Identity (F1: R01–R04)
 
@@ -53,7 +53,7 @@ _Tip: every page heading carries small `R..` tags showing which requirement it d
 4. **R04 – Role assignment by IT Admin:**
    - Log in as `T2004` (IT Admin), navigate to `/admin`.
    - Search for `T2005` (Staff ID).
-   - Show that elevated roles (`LOAN_DESK`, `IT_ADMIN`) can only be assigned to staff IDs.
+   - Show that elevated roles (`LOAN_DESK`, `FINANCE_OFFICER`, `IT_ADMIN`) can only be assigned to staff IDs.
    - Change `T2005`'s role to `LOAN_DESK` and click **Save role**.
 
 ---
@@ -142,14 +142,14 @@ _Tip: every page heading carries small `R..` tags showing which requirement it d
 16. **R16 – Equipment costs:**
     - As `T2003`, open `/finance/equipment`.
     - For **CNC Router** enter purchase cost `50000`, purchase date `2025-09-01`, replacement cost `65000` EGP and click **Save**.
-    - A negative cost or a future date is rejected. Log in as `S1001` or `T2001`: the costs never appear (Finance Officer and IT Admin only).
+    - A negative cost or a future date is rejected. Emptying a saved field and clicking **Save** clears it. Log in as `S1001` or `T2001`: the costs never appear (Finance Officer and IT Admin only).
 
 17. **R17 – Fine-payment report:**
     - As `T2003`, open `/finance/payments`: each payment shows university ID, amount in EGP and payment date.
     - Set **Paid from** to a future date: "No payments in this period." Clear it to list payments again.
 
 18. **R18 – CSV export:**
-    - On `/finance/payments` click **Export CSV**: `fine-payments.csv` downloads with the same filter, columns and rows as the table.
+    - On `/finance/payments` click **Export CSV**: `fine-payments.csv` downloads with the same filter, columns, rows and total as the table.
 
 ---
 

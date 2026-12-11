@@ -3,7 +3,7 @@
 import { ReqTag } from '@/lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { ROLE_LABEL, Role, User, useAuth } from '@/lib/auth';
+import { ROLE_LABEL, ROLES, Role, User, useAuth } from '@/lib/auth';
 import RequireRole from '@/components/RequireRole';
 
 export default function AdminPage() {
@@ -99,12 +99,7 @@ function RoleAssignment() {
               value={role}
               onChange={(e) => setRole(e.target.value as Role)}
             >
-              {role === 'FINANCE_OFFICER' && (
-                <option value="FINANCE_OFFICER" disabled>
-                  Finance Officer (current role)
-                </option>
-              )}
-              {(['STUDENT', 'LOAN_DESK', 'IT_ADMIN'] as const).map((r) => (
+              {ROLES.map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
                 </option>
