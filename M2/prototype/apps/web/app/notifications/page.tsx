@@ -12,6 +12,7 @@ import { Button, Column, DataTable, humanize, StatusBadge, useToast } from '@/co
 const TONE: Record<string, 'ok' | 'bad' | 'warn' | 'info'> = {
   REQUEST_APPROVED: 'ok',
   REQUEST_DENIED: 'bad',
+  RESERVATION_CANCELLED: 'bad',
   RETURN_REMINDER: 'warn',
   OVERDUE: 'bad',
   FINE_PAID: 'ok',

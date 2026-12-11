@@ -77,7 +77,7 @@ describe('Fine-payment report and CSV export (R17, R18)', () => {
     }
   });
 
-  it('R18: the CSV has the same records, columns and values as the report for the same filter', async () => {
+  it('R18: the CSV has the same records, columns and values as the report for the same filter, plus the total', async () => {
     const q = 'from=2026-03-01&to=2026-03-31';
     const report = (await get(`/fines/payments?${q}`).expect(200)).body;
     const res = await get(`/fines/payments/export?${q}`).expect(200);
@@ -85,10 +85,11 @@ describe('Fine-payment report and CSV export (R17, R18)', () => {
     expect(res.headers['content-disposition']).toMatch(/attachment; filename="fine-payments\.csv"/);
     const lines = res.text.trim().split('\r\n');
     expect(lines[0]).toBe('University ID,Amount (EGP),Payment date');
-    expect(lines.slice(1)).toEqual(
+    expect(lines.slice(1, -1)).toEqual(
       report.map((r: any) => `${r.borrowerUniversityId},${r.amountEgp},${r.paidAt}`),
     );
-    expect(lines).toHaveLength(3);
+    expect(lines.at(-1)).toBe('Total,300,');
+    expect(lines).toHaveLength(4);
   });
 
   it('R18: an empty range exports just the header, and bad dates are refused', async () => {

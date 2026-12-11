@@ -18,7 +18,7 @@ export interface PaymentRow {
 
 const CSV_HEADER = ['University ID', 'Amount (EGP)', 'Payment date'];
 
-/** R17: fine-payment report by payment date. R18: the same rows as CSV. */
+/** R17: fine-payment report by payment date. R18: the same rows and total as CSV. */
 @Injectable()
 export class PaymentsReportService {
   constructor(
@@ -49,10 +49,10 @@ export class PaymentsReportService {
 
   async exportCsv(query: PaymentsQuery): Promise<string> {
     const rows = await this.report(query);
-    return toCsv(
-      CSV_HEADER,
-      rows.map((r) => [r.borrowerUniversityId, r.amountEgp, r.paidAt]),
-    );
+    const cells = rows.map((r) => [r.borrowerUniversityId, r.amountEgp, r.paidAt]);
+    // Same total line as the report page, which shows none when there are no payments.
+    if (rows.length) cells.push(['Total', rows.reduce((sum, r) => sum + r.amountEgp, 0), '']);
+    return toCsv(CSV_HEADER, cells);
   }
 
   private parseBound(value: unknown, name: string): Date | undefined {

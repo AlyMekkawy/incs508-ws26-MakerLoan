@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import request from 'supertest';
 import { Model } from 'mongoose';
-import { Fine, Notification, User } from '../src/database/schemas';
+import { BorrowRequest, Fine, Item, Notification, User } from '../src/database/schemas';
 import { ClockService } from '../src/clock/clock.service';
 import { FinesService } from '../src/overdue/fines.service';
 import { closeApp, createApp, tokenFor } from './helpers';
@@ -79,6 +79,46 @@ describe('Overdue marking, request blocking and fines (R12, R13)', () => {
         await http().post(`/loans/${res.body.id}/return`).set(as('T2001')).expect(200);
       }
     }
+  });
+
+  it('R12: a pickup refused for an unpaid fine cancels the reservation and tells the borrower why', async () => {
+    // Written straight to the DB: a blocked borrower cannot make the request over HTTP.
+    const id = await itemId('Jigsaw');
+    const now = Date.now();
+    await app.get<Model<BorrowRequest>>(getModelToken(BorrowRequest.name)).create({
+      itemId: id,
+      userId: userId.S1002,
+      universityId: 'S1002',
+      startDate: new Date(now - 3_600_000),
+      endDate: new Date(now + 86_400_000),
+      status: 'APPROVED',
+    });
+    await app
+      .get<Model<Item>>(getModelToken(Item.name))
+      .updateOne({ _id: id }, { status: 'RESERVED' });
+
+    await http()
+      .post('/loans/checkout')
+      .set(as('T2001'))
+      .send({ borrowerUniversityId: 'S1002', itemId: id })
+      .expect(403);
+
+    expect((await http().get(`/items/${id}`)).body.status).toBe('AVAILABLE');
+    const mine = (await http().get('/requests/mine').set(as('S1002')).expect(200)).body;
+    expect(mine).toContainEqual(
+      expect.objectContaining({
+        itemId: id,
+        status: 'EXPIRED',
+        decisionReason: 'Cancelled because of an unpaid fine',
+      }),
+    );
+    const notes = (await http().get('/notifications').set(as('S1002')).expect(200)).body;
+    expect(notes).toContainEqual(
+      expect.objectContaining({
+        type: 'RESERVATION_CANCELLED',
+        message: expect.stringContaining('Jigsaw was cancelled'),
+      }),
+    );
   });
 
   it('R12: a loan returned on time is never marked overdue and gets no fine', async () => {

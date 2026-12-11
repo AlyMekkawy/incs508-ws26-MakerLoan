@@ -7,9 +7,9 @@ export interface PaymentRow {
 
 /** Item fields added for Finance Officers by PATCH /items/:id/costs (R16). */
 export interface ItemCosts {
-  purchaseCostEgp?: number;
-  purchaseDate?: string;
-  replacementCostEgp?: number;
+  purchaseCostEgp?: number | null;
+  purchaseDate?: string | null;
+  replacementCostEgp?: number | null;
 }
 
 /** Query for the report and its CSV export: both use the same filter, so they show the same data (R18). */

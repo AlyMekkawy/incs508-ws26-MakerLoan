@@ -16,6 +16,7 @@ describe('LoansService (R05 unit)', () => {
   let itemsService: any;
   let clock: any;
   let fines: any;
+  let notifications: any;
   let service: LoansService;
 
   const desk = { id: new Types.ObjectId().toString(), universityId: 'T2001', role: Role.LOAN_DESK };
@@ -30,6 +31,7 @@ describe('LoansService (R05 unit)', () => {
     itemsService = { findDoc: jest.fn(), setStatus: jest.fn() };
     clock = { now: jest.fn(() => new Date('2026-11-29T12:00:00Z')) };
     fines = { onReturn: jest.fn(), assertCanBorrow: jest.fn().mockResolvedValue(undefined) };
+    notifications = { send: jest.fn() };
     service = new LoansService(
       loanModel,
       userModel,
@@ -37,6 +39,7 @@ describe('LoansService (R05 unit)', () => {
       reqModel,
       itemsService,
       clock,
+      notifications,
       fines,
     );
   });
@@ -113,7 +116,7 @@ describe('LoansService (R05 unit)', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(reqModel.updateOne).toHaveBeenCalledWith(
       { _id: reqDoc._id, status: RequestStatus.APPROVED },
-      { status: RequestStatus.EXPIRED },
+      { status: RequestStatus.EXPIRED, decisionReason: 'Cancelled because of an unpaid fine' },
     );
     expect(itemModel.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: itemId, status: ItemStatus.RESERVED },
@@ -121,6 +124,11 @@ describe('LoansService (R05 unit)', () => {
       { new: true },
     );
     expect(itemsService.changes.next).toHaveBeenCalledWith(released);
+    expect(notifications.send).toHaveBeenCalledWith(
+      borrowerId,
+      'RESERVATION_CANCELLED',
+      expect.stringContaining('Jigsaw was cancelled because you have an unpaid fine'),
+    );
     expect(loanModel.create).not.toHaveBeenCalled();
   });
 

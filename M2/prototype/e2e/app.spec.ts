@@ -361,6 +361,7 @@ test('IT admin finds staff and assigns roles; students stay students (R04)', asy
   await expect(page.getByLabel('New role').locator('option')).toHaveText([
     'Student',
     'Loan-Desk Worker',
+    'Finance Officer',
     'IT Admin',
   ]);
   await expect(save).toBeDisabled();
@@ -449,6 +450,13 @@ test('Finance records equipment costs (R16)', async ({ page }) => {
   await cnc.getByLabel('Replacement cost of CNC Router').fill('65000');
   await cnc.getByRole('button', { name: 'Save' }).click();
   await expect(main(page).getByRole('alert')).toContainText('Costs saved for CNC Router');
+  // Emptying a saved cost clears it for good
+  await cnc.getByLabel('Replacement cost of CNC Router').fill('');
+  await cnc.getByRole('button', { name: 'Save' }).click();
+  await expect(main(page).getByRole('alert')).toContainText('Costs saved for CNC Router');
+  await page.reload();
+  await expect(cnc.getByLabel('Purchase cost of CNC Router')).toHaveValue('50000');
+  await expect(cnc.getByLabel('Replacement cost of CNC Router')).toHaveValue('');
   await cnc.getByLabel('Purchase cost of CNC Router').fill('-5');
   await cnc.getByRole('button', { name: 'Save' }).click();
   await expect(main(page).getByRole('alert')).toContainText('non-negative');

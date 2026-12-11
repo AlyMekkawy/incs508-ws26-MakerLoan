@@ -59,6 +59,22 @@ describe('Role assignment (R04)', () => {
     await setRole(staff.id, 'STUDENT').expect(200);
   });
 
+  it('R04: staff can be made Finance Officer (P5) and gain finance access; students cannot', async () => {
+    const staff = await findUser('T2005');
+    const token = await tokenFor(app, 'T2005');
+    const report = () => http().get('/fines/payments').set('Authorization', `Bearer ${token}`);
+    await report().expect(403);
+
+    const res = await setRole(staff.id, 'FINANCE_OFFICER').expect(200);
+    expect(res.body.role).toBe('FINANCE_OFFICER');
+    await report().expect(200);
+    await setRole(staff.id, 'STUDENT').expect(200);
+    await report().expect(403);
+
+    const student = await findUser('S1001');
+    await setRole(student.id, 'FINANCE_OFFICER').expect(400);
+  });
+
   it('R04: a staff ID that signs up starts as STUDENT and can then be promoted', async () => {
     await http()
       .post('/auth/register')
@@ -89,7 +105,6 @@ describe('Role assignment (R04)', () => {
   it('R04: unknown role is refused, non-admin gets 403', async () => {
     const staff = await findUser('T2005');
     await setRole(staff.id, 'LECTURER').expect(400);
-    await setRole(staff.id, 'FINANCE_OFFICER').expect(400);
     const desk = await tokenFor(app, 'T2001');
     await setRole(staff.id, 'IT_ADMIN', desk).expect(403);
     await http().get('/users').set('Authorization', `Bearer ${desk}`).expect(403);

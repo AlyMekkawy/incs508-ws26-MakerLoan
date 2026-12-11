@@ -224,8 +224,8 @@ Each spec file also ends with a short `/* REVIEW */` block that repeats its verd
 
 ```bash
 cd M2/prototype
-npm test             # API: 358 tests, all pass
-npm run test:e2e     # browser: 14 stories, all pass
+npm test             # API: 349 tests, all pass
+npm run test:e2e     # browser: 15 stories, all pass
 npm run lint
 ```
 
@@ -237,4 +237,4 @@ Playwright needs its browser installed once: `npx playwright install chromium`.
 - **GPS:** now IT Admin only (`gps.e2e`, `items.e2e`, `items.service.spec`).
 - **R12 / R19 / R20:** `fines.e2e` and `fines.service.spec` cover partial, excess, missing and malformed payments, duplicate settlement, a fine that grew before payment, and the two-fines unblock case.
 - **New specs:** `finance-costs.e2e-spec.ts` (R16), `finance-payments.e2e-spec.ts` (R17, R18), `csv.spec.ts`, `dates.spec.ts`; `permissions.e2e-spec.ts` gained the new endpoints. The Playwright suite covers the finance pages.
-- **Totals:** 346 API tests, 15 browser tests, all passing.
+- **Totals:** 349 API tests, 15 browser tests, all passing.
