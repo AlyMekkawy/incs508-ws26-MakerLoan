@@ -1,5 +1,8 @@
 # Team: Cute Pup
 
+# Prototype showcase link (ta7eya kbeera l claude) 
+https://drive.google.com/file/d/1iLbHZ_SEMbwecHk6blSMN1WdhUDhtIRT/view?usp=sharing
+
 ## Assigned Case
 
 - **Case name:** MakerLoan
